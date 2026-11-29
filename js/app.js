@@ -1,11 +1,11 @@
 import {
   db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
   onAuthStateChanged, entrar, criarConta, recuperarSenha, entrarComGoogle, sair, temSenha, definirSenha
-} from "./firebase.js?v=2.14.0";
-import * as U from "./utils.js?v=2.14.0";
-import { APP_VERSION } from "./version.js?v=2.14.0";
-import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.14.0";
-import { interpretarMensagem, interpretarPergunta } from "./assistente.js?v=2.14.0";
+} from "./firebase.js?v=2.14.1";
+import * as U from "./utils.js?v=2.14.1";
+import { APP_VERSION } from "./version.js?v=2.14.1";
+import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.14.1";
+import { interpretarMensagem, interpretarPergunta } from "./assistente.js?v=2.14.1";
 
 /* ================= ESTADO ================= */
 
@@ -362,7 +362,7 @@ function renderDashboard() {
           <div class="cat-wrap">
             <div class="chart-sm"><canvas id="cCat"></canvas></div>
             <ul class="legend">${cats.map(([c, v], k) => `
-              <li><span class="dot" style="background:${color(k)}"></span><span class="grow">${U.esc(c)}</span>
+              <li><i class="cat-ic" style="--c:${corCat(c, k)}">${catIcon(c)}</i><span class="grow">${U.esc(c)}</span>
               ${emHoras(v, ym)}<b>${U.money(v)}</b><span class="muted pct">${Math.round((v / desp) * 100)}%</span></li>`).join("")}
             </ul>
           </div>` : empty("Sem despesas neste mês.")}
@@ -403,7 +403,7 @@ function renderDashboard() {
   if (cats.length) {
     charts.cat = new Chart($("#cCat"), {
       type: "doughnut",
-      data: { labels: cats.map((c) => c[0]), datasets: [{ data: cats.map((c) => c[1]), backgroundColor: cats.map((_, k) => color(k)), borderWidth: 0 }] },
+      data: { labels: cats.map((c) => c[0]), datasets: [{ data: cats.map((c) => c[1]), backgroundColor: cats.map(([c], k) => corCat(c, k)), borderWidth: 2, borderColor: "#111a2e" }] },
       options: { cutout: "68%", plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => ` ${c.label}: ${U.money(c.raw)}` } } } }
     });
   }
@@ -453,6 +453,8 @@ function renderDashboard() {
 const kpi = (label, v, cls, sub, tom = cls === "neg" ? "t-neg" : cls === "pos" ? "t-pos" : "t-blue") => `
   <div class="card kpi ${tom}"><span>${label}</span><strong class="${cls}">${U.money(v)}</strong><small class="muted">${sub}</small></div>`;
 const empty = (t) => `<p class="empty">${t}</p>`;
+// Cor da categoria (a mesma do ícone); categorias criadas pelo utilizador usam a paleta.
+const corCat = (c, k) => (CAT_INFO[c] ? CAT_INFO[c].cor : color(k));
 const PALETTE = ["#60a5fa", "#f87171", "#fbbf24", "#34d399", "#a78bfa", "#f472b6", "#22d3ee", "#fb923c", "#a3e635", "#e879f9", "#94a3b8", "#2dd4bf"];
 const color = (k) => PALETTE[k % PALETTE.length];
 
