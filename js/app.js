@@ -455,9 +455,13 @@ function openForm(item = null, preset = {}) {
   form.categoria.value = v.categoria;
   form.status.value = v.status;
   form.repetir.value = 1;
-  form.pagamento.value = "avista";
-  form.parcelas.value = 3;
-  form.valorModo.value = "total";
+  const jaParcelado = !!(item && item.parcelas);
+  form.pagamento.value = jaParcelado ? "parcelado" : "avista";
+  form.parcelas.value = jaParcelado ? item.parcelas : 3;
+  form.pagamento.disabled = jaParcelado;
+  form.parcelas.disabled = jaParcelado;
+  // Ao converter um lançamento existente, o valor dele normalmente já é o de uma parcela.
+  form.valorModo.value = item ? "parcela" : "total";
   $("#dlDesc").innerHTML = [...new Set(state.items.map((i) => i.descricao))].sort().map((d) => `<option value="${U.esc(d)}">`).join("");
   $("#dlCat").innerHTML = allCategorias().map((c) => `<option value="${U.esc(c)}">`).join("");
   const contas = allContas();
@@ -478,13 +482,27 @@ function syncTipo() {
   $("#contaLabel").textContent = t === "transferencia" ? "De (conta)" : "Conta";
   form.querySelectorAll(".seg button").forEach((b) => b.classList.toggle("active", b.dataset.tipo === t));
   $("#statusPago").textContent = t === "receita" ? "Recebido" : "Pago";
-  $("#pagWrap").hidden = t !== "despesa" || !!state.editing;
+  $("#pagWrap").hidden = t !== "despesa";
   syncPag();
 }
 
-const isParcelado = () => !state.editing && form.tipo.value === "despesa" && form.pagamento.value === "parcelado";
+// Parcela já existente (editar altera só essa parcela) vs. criar/converter em parcelado.
+const parcelaExistente = () => !!(state.editing && state.editing.parcelas);
+const isParcelado = () => !parcelaExistente() && form.tipo.value === "despesa" && form.pagamento.value === "parcelado";
 
 function syncPag() {
+  if (parcelaExistente() && form.tipo.value === "despesa") {
+    const e = state.editing;
+    $("#parcWrap").hidden = false;
+    $("#parcInfo").hidden = false;
+    $(".radios", $("#parcInfo")).hidden = true;
+    $("#repetirWrap").hidden = true;
+    $("#valorLabel").textContent = "Valor desta parcela (€)";
+    $("#dataLabel").textContent = "Data desta parcela";
+    $("#parcPreview").textContent = `Parcela ${e.parcela} de ${e.parcelas}${e.valorTotal ? ` · total da compra ${U.money(e.valorTotal)}` : ""}. As alterações valem só para esta parcela.`;
+    return;
+  }
+  $(".radios", $("#parcInfo")).hidden = false;
   const p = isParcelado();
   $("#parcWrap").hidden = !p;
   $("#parcInfo").hidden = !p;
@@ -549,24 +567,28 @@ form.addEventListener("submit", async (e) => {
   const btn = $("#btnSalvar");
   btn.disabled = true;
   try {
-    if (state.editing) {
-      await updateDoc(ref(state.editing.id), { ...payload, data: form.data.value });
-      toast("Alterações guardadas");
-    } else if (plano) {
+    if (plano) {
+      // Nova compra parcelada, ou conversão de um lançamento existente (que vira a parcela 1).
       const batch = writeBatch(db);
       const now = Date.now();
       const grupo = "p" + now.toString(36);
+      // "Klarna 1/3 (…)" → "Klarna (…)": o n.º da parcela passa a vir dos campos parcela/parcelas.
+      payload.descricao = payload.descricao.replace(/\s*\b\d{1,2}\s*\/\s*\d{1,2}\b/, "").replace(/\s{2,}/g, " ").trim() || payload.descricao;
       plano.valores.forEach((v, k) => {
         const data = U.addMonths(form.data.value, k);
-        batch.set(doc(collection(db, COL)), {
+        const dados = {
           ...payload, data, valor: v,
           status: k === 0 ? payload.status : data > today ? "previsto" : payload.status,
-          parcela: k + 1, parcelas: plano.n, grupo, valorTotal: plano.total,
-          createdAt: now + k
-        });
+          parcela: k + 1, parcelas: plano.n, grupo, valorTotal: plano.total
+        };
+        if (k === 0 && state.editing) batch.update(ref(state.editing.id), dados);
+        else batch.set(doc(collection(db, COL)), { ...dados, createdAt: now + k });
       });
       await batch.commit();
-      toast(`Compra parcelada em ${plano.n}x criada`);
+      toast(state.editing ? `Convertido em ${plano.n}x · ${plano.n - 1} parcela(s) criada(s)` : `Compra parcelada em ${plano.n}x criada`);
+    } else if (state.editing) {
+      await updateDoc(ref(state.editing.id), { ...payload, data: form.data.value });
+      toast("Alterações guardadas");
     } else {
       const n = Math.min(Math.max(parseInt(form.repetir.value, 10) || 1, 1), 36);
       const batch = writeBatch(db);
