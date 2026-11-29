@@ -1,9 +1,9 @@
 import {
   db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
   onAuthStateChanged, entrarComGoogle, sair
-} from "./firebase.js?v=2.6.0";
-import * as U from "./utils.js?v=2.6.0";
-import { APP_VERSION } from "./version.js?v=2.6.0";
+} from "./firebase.js?v=2.6.1";
+import * as U from "./utils.js?v=2.6.1";
+import { APP_VERSION } from "./version.js?v=2.6.1";
 
 /* ================= ESTADO ================= */
 
@@ -66,6 +66,7 @@ $("#btnLogin").onclick = async () => {
     const msgs = {
       "auth/unauthorized-domain": "Este endereço ainda não está autorizado no Firebase (Authentication → Settings → Authorized domains).",
       "auth/operation-not-allowed": "O login com Google ainda não está ativado no Firebase (Authentication → Sign-in method).",
+      "auth/configuration-not-found": "O login ainda não está ativado no Firebase: abra Authentication, clique em “Get started” e ative o Google em Sign-in method.",
       "auth/popup-closed-by-user": ""
     };
     mostrarLogin(err.code in msgs ? msgs[err.code] : `Não foi possível entrar: ${err.message}`);
