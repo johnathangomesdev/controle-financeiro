@@ -12,7 +12,7 @@
   <meta name="theme-color" content="#0b1220">
   <title>Finances Control</title>
   <link rel="icon" type="image/png" href="icons/favicon-64.png">
-  <link rel="stylesheet" href="css/style.css?v=2.12.1">
+  <link rel="stylesheet" href="css/style.css?v=2.13.0">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 <body>
@@ -42,6 +42,9 @@
     <symbol id="i-mov" viewBox="0 0 24 24" fill="none" stroke="url(#gIc)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.5 3.5 8 8 12.5"/><path d="M3.5 8H17"/><path d="M16 11.5l4.5 4.5-4.5 4.5"/><path d="M20.5 16H7"/></symbol>
     <symbol id="i-proj" viewBox="0 0 24 24" fill="none" stroke="url(#gIc)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21v-4M10 21v-6M15 21v-5M20 21V11"/><path d="M3.5 13.5 9 8.5l3.5 3L20.5 4"/><path d="M15.5 4h5v5"/></symbol>
     <symbol id="i-ajustes" viewBox="0 0 24 24" fill="none" stroke="url(#gIc)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+    <symbol id="i-assist" viewBox="0 0 24 24" fill="none" stroke="url(#gIc)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12.5a7.5 7.5 0 0 1-10.9 6.7L4 20.5l1.3-4.6A7.5 7.5 0 1 1 20 12.5z"/><path d="M12.5 8.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 20 4l-6 16-3-7z"/><path d="m11 13 9-9"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-sair" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></symbol>
 </svg>
@@ -58,6 +61,7 @@
     <a href="#ajustes" data-view="ajustes"><svg class="ic"><use href="#i-ajustes"/></svg> Ajustes</a>
   </nav>
   <button class="btn-nova"><svg class="ic-sm"><use href="#i-plus"/></svg> Nova movimentação</button>
+  <button class="ghost btn-assist-side" data-assist><svg class="ic-sm"><use href="#i-assist"/></svg> Assistente</button>
   <div class="user-box">
     <small class="muted" data-user></small>
     <button class="ghost small" data-sair><svg class="ic-sm"><use href="#i-sair"/></svg> Sair</button>
@@ -150,6 +154,22 @@
   </form>
 </dialog>
 
+<!-- Assistente: escrever/ditar "gastei 10 com gasolina" e fica lançado; também responde a perguntas -->
+<button class="assist-fab" data-assist aria-label="Abrir assistente" title="Assistente"><svg><use href="#i-assist"/></svg></button>
+<dialog id="assist" class="assist">
+  <header class="as-head">
+    <div class="as-title"><svg class="ic"><use href="#i-assist"/></svg><div><b>Assistente</b><small>Escreva ou dite um gasto, ou pergunte</small></div></div>
+    <button type="button" class="icon" id="asFechar" aria-label="Fechar">✕</button>
+  </header>
+  <div class="as-msgs" id="asMsgs" aria-live="polite"></div>
+  <div class="as-sug" id="asSug"></div>
+  <form class="as-input" id="asForm" autocomplete="off">
+    <input id="asTexto" placeholder="Ex.: gastei 10 com gasolina" enterkeyhint="send" autocomplete="off">
+    <button type="button" class="as-mic" id="asMic" aria-label="Ditar"><svg><use href="#i-mic"/></svg></button>
+    <button type="submit" class="as-send" aria-label="Enviar"><svg><use href="#i-send"/></svg></button>
+  </form>
+</dialog>
+
 <!-- Adição rápida (telemóvel): tipo → valor → toque na categoria = guardado -->
 <dialog id="quick" class="quick">
   <div class="q-handle"></div>
@@ -194,6 +214,6 @@
 
 <div id="toast" role="status"></div>
 
-<script type="module" src="js/app.js?v=2.12.1"></script>
+<script type="module" src="js/app.js?v=2.13.0"></script>
 </body>
 </html>

@@ -1,10 +1,11 @@
 import {
   db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
   onAuthStateChanged, entrar, criarConta, recuperarSenha, entrarComGoogle, sair, temSenha, definirSenha
-} from "./firebase.js?v=2.12.1";
-import * as U from "./utils.js?v=2.12.1";
-import { APP_VERSION } from "./version.js?v=2.12.1";
-import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.12.1";
+} from "./firebase.js?v=2.13.0";
+import * as U from "./utils.js?v=2.13.0";
+import { APP_VERSION } from "./version.js?v=2.13.0";
+import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.13.0";
+import { interpretarMensagem, interpretarPergunta } from "./assistente.js?v=2.13.0";
 
 /* ================= ESTADO ================= */
 
@@ -1053,6 +1054,224 @@ $("#qMais").onclick = () => {
   const v = lerValorRapido();
   quick.close();
   openForm(null, { tipo: q.tipo, valor: v > 0 ? v : "", descricao: qDesc.value.trim(), conta: q.conta });
+};
+
+/* ================= ASSISTENTE ================= */
+
+const assist = $("#assist");
+const asMsgs = $("#asMsgs");
+const asTexto = $("#asTexto");
+const AS_HIST_KEY = "cf.assistente";
+const as = { pendente: "", lotes: new Map() }; // pendente: frase sem valor à espera de "quanto foi?"
+const SUGESTOES = ["gastei 10 com gasolina", "mercado 23,40 no wise", "uber 8 e café 2", "recebi 300 da segurança social",
+  "quanto gastei este mês?", "quanto gastei em alimentação?", "o que falta pagar?", "saldo", "desfazer"];
+
+const asHist = () => { try { return JSON.parse(localStorage.getItem(AS_HIST_KEY)) || []; } catch { return []; } };
+const asGuardar = (h) => localStorage.setItem(AS_HIST_KEY, JSON.stringify(h.slice(-40)));
+
+function asAdd(quem, html, extra = {}) {
+  const h = asHist();
+  h.push({ quem, html, ...extra });
+  asGuardar(h);
+  asRender();
+}
+function asRender() {
+  const h = asHist();
+  asMsgs.innerHTML = h.length ? h.map((m, k) =>
+    `<div class="as-msg ${m.quem}${m.desfeito ? " desfeito" : ""}" data-k="${k}">${m.html}${m.lote && !m.desfeito ? `
+      <div class="as-acoes"><button type="button" class="ghost" data-as-undo="${m.lote}">↶ Desfazer</button>${m.ids?.length === 1 ? `<button type="button" class="ghost" data-as-edit="${m.ids[0]}">✎ Editar</button>` : ""}</div>` : ""}</div>`).join("")
+    : `<div class="as-msg bot"><p>Olá! 👋 Diga-me o que gastou ou recebeu e eu lanço por si.</p>
+       <p class="muted">Ex.: “gastei 10 com gasolina”, “jantar 35 ontem no wise”, “recebi 300 da segurança social”. Também respondo a “quanto gastei este mês?”.</p></div>`;
+  asMsgs.scrollTop = asMsgs.scrollHeight;
+}
+
+const quandoTxt = (iso) => (iso === today ? "hoje" : iso === shiftDia(today, -1) ? "ontem" : U.fmtDate(iso));
+function shiftDia(iso, n) { const [y, m, d] = iso.split("-").map(Number); const dt = new Date(y, m - 1, d + n); return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`; }
+
+function openAssist() {
+  asRender();
+  $("#asSug").innerHTML = SUGESTOES.map((s) => `<button type="button" data-as-sug="${U.esc(s)}">${U.esc(s)}</button>`).join("");
+  assist.showModal();
+  setTimeout(() => asTexto.focus(), 60);
+}
+
+const itemHtml = (l) => `<div class="as-item" style="--c:${catInfo(l.categoria).cor}"><i>${catIcon(l.categoria)}</i>
+  <div><div>${U.esc(l.descricao)}</div><small>${U.esc(l.categoria)} · ${U.esc(l.conta || "sem conta")} · ${quandoTxt(l.data)}${l.status === "previsto" ? " · previsto" : ""}</small></div>
+  <b class="${l.tipo === "receita" ? "pos" : "neg"}">${l.tipo === "receita" ? "+" : "−"}${U.money(l.valor)}</b></div>`;
+
+async function asLancar(lista) {
+  const batch = writeBatch(db);
+  const now = Date.now();
+  const ids = lista.map((l, k) => {
+    const ref = doc(collection(db, COL));
+    batch.set(ref, {
+      tipo: l.tipo, descricao: l.descricao.slice(0, 200), valor: l.valor, categoria: l.categoria, conta: l.conta || "",
+      contaDestino: "", status: l.status, data: l.data, createdAt: now + k
+    });
+    return ref.id;
+  });
+  await batch.commit();
+  const conta = lista.find((l) => l.contaDita)?.conta;
+  if (conta) localStorage.setItem("cf.ultimaConta", conta);
+  const lote = "l" + now.toString(36);
+  const total = lista.reduce((a, l) => a + (l.tipo === "receita" ? l.valor : -l.valor), 0);
+  const horas = lista.every((l) => l.tipo === "despesa") ? emHoras(-total, cyc(lista[0].data)) : "";
+  asAdd("bot", `<p>✅ ${lista.length > 1 ? `${lista.length} lançamentos registados` : lista[0].tipo === "receita" ? "Receita registada" : "Gasto registado"} ${horas}</p>${lista.map(itemHtml).join("")}`, { lote, ids });
+}
+
+function asResponderPergunta(p) {
+  const ym = cyc(today);
+  const nomePer = { mes: "este mês", mesPassado: "no mês passado", hoje: "hoje", ontem: "ontem", semana: "nos últimos 7 dias", ano: `em ${today.slice(0, 4)}` };
+  const noPeriodo = (i, per) => per === "mes" ? i.ciclo === ym
+    : per === "mesPassado" ? i.ciclo === U.shiftMonth(ym, -1)
+    : per === "hoje" ? i.data === today
+    : per === "ontem" ? i.data === shiftDia(today, -1)
+    : per === "semana" ? i.data >= shiftDia(today, -6) && i.data <= today
+    : i.data.slice(0, 4) === today.slice(0, 4);
+  switch (p.intent) {
+    case "gastos": {
+      const its = state.items.filter((i) => i.tipo === "despesa" && noPeriodo(i, p.periodo) && (!p.categoria || i.categoria === p.categoria));
+      const tot = its.reduce((a, i) => a + i.valor, 0);
+      const prev = its.filter((i) => i.status === "previsto").reduce((a, i) => a + i.valor, 0);
+      let html = `<p>${nomePer[p.periodo][0].toUpperCase() + nomePer[p.periodo].slice(1)}${p.categoria ? ` em <b>${U.esc(p.categoria)}</b>` : ""}: <b class="neg">${U.money(tot)}</b> ${emHoras(tot, ym)}</p>`;
+      if (prev) html += `<p class="muted">Inclui ${U.money(prev)} ainda previsto(s).</p>`;
+      if (!p.categoria && its.length) {
+        const porCat = new Map();
+        its.forEach((i) => porCat.set(i.categoria, (porCat.get(i.categoria) || 0) + i.valor));
+        html += `<ul>${[...porCat].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([c, v]) => `<li>${U.esc(c)}: ${U.money(v)}</li>`).join("")}</ul>`;
+      }
+      if (p.categoria && its.length) html += `<ul>${its.sort((a, b) => b.data.localeCompare(a.data)).slice(0, 5).map((i) => `<li>${U.fmtDate(i.data)} · ${U.esc(i.descricao)}: ${U.money(i.valor)}</li>`).join("")}</ul>`;
+      return asAdd("bot", html);
+    }
+    case "receitas": {
+      const its = state.items.filter((i) => i.tipo === "receita" && noPeriodo(i, p.periodo));
+      const tot = its.reduce((a, i) => a + i.valor, 0);
+      return asAdd("bot", `<p>Recebido ${nomePer[p.periodo]}: <b class="pos">${U.money(tot)}</b></p>${its.length ? `<ul>${its.slice(0, 6).map((i) => `<li>${U.esc(i.descricao)}: ${U.money(i.valor)}${i.status === "previsto" ? " (previsto)" : ""}</li>`).join("")}</ul>` : ""}`);
+    }
+    case "saldo": {
+      const real = state.items.filter((i) => i.status === "pago" && i.data <= today).reduce((a, i) => a + U.sign(i), 0);
+      const fim = state.items.filter((i) => i.ciclo <= ym).reduce((a, i) => a + U.sign(i), 0);
+      const contas = [...U.accountBalances(state.items, today).entries()];
+      return asAdd("bot", `<p>Saldo real hoje: <b>${U.money(real)}</b></p><p class="muted">Previsto no fim de ${U.monthLabel(ym)}: ${U.money(fim)}</p>
+        <ul>${contas.map(([c, v]) => `<li>${U.esc(c)}: ${U.money(v)}</li>`).join("")}</ul>`);
+    }
+    case "pendentes": {
+      const its = state.items.filter((i) => i.status === "previsto" && (i.ciclo === ym || i.data < today)).sort((a, b) => a.data.localeCompare(b.data));
+      if (!its.length) return asAdd("bot", "<p>Nada pendente este mês. 🎉</p>");
+      const tot = its.filter((i) => i.tipo === "despesa").reduce((a, i) => a + i.valor, 0);
+      return asAdd("bot", `<p>Falta pagar <b class="neg">${U.money(tot)}</b> este mês:</p><ul>${its.map((i) => `<li>${U.fmtDate(i.data)} · ${U.esc(U.titulo(i))}: ${i.tipo === "receita" ? "+" : ""}${U.money(i.valor)}</li>`).join("")}</ul>`);
+    }
+    case "resumo": {
+      const its = state.items.filter((i) => i.ciclo === ym);
+      const r = U.sumBy(its, "receita"), d = U.sumBy(its, "despesa");
+      return asAdd("bot", `<p>${U.monthLabel(ym)}: receitas <b class="pos">${U.money(r)}</b>, gastos <b class="neg">${U.money(d)}</b>, resultado <b class="${r - d >= 0 ? "pos" : "neg"}">${U.money(r - d)}</b>.</p>`);
+    }
+    case "desfazer": {
+      const h = asHist();
+      const ult = [...h].reverse().find((m) => m.lote && !m.desfeito);
+      if (!ult) return asAdd("bot", "<p>Não há nada recente para desfazer.</p>");
+      return asDesfazer(ult.lote);
+    }
+    case "ajuda":
+    default:
+      return asAdd("bot", `<p>${p.intent === "ajuda" ? "Posso:" : "Não percebi. 🙂 Posso:"}</p><ul>
+        <li><b>Lançar gastos</b>: “gastei 10 com gasolina”, “jantar 35 ontem no wise”, “uber 8 e café 2”</li>
+        <li><b>Lançar receitas</b>: “recebi 300 da segurança social”</li>
+        <li><b>Datas</b>: hoje, ontem, “dia 28”, “28/11”, “na sexta”; “vou pagar…” fica previsto</li>
+        <li><b>Responder</b>: “quanto gastei este mês?”, “quanto gastei em alimentação?”, “o que falta pagar?”, “saldo”</li>
+        <li><b>Desfazer</b> o último lançamento</li></ul>`);
+  }
+}
+
+async function asDesfazer(lote) {
+  const h = asHist();
+  const m = h.find((x) => x.lote === lote);
+  if (!m || m.desfeito) return;
+  try {
+    const b = writeBatch(db);
+    m.ids.forEach((id) => b.delete(ref(id)));
+    await b.commit();
+    m.desfeito = true;
+    asGuardar(h);
+    asAdd("bot", `<p>↶ Desfeito: ${m.ids.length > 1 ? `${m.ids.length} lançamentos apagados` : "lançamento apagado"}.</p>`);
+  } catch (err) {
+    asAdd("bot", `<p class="neg">Não consegui desfazer: ${U.esc(err.message)}</p>`);
+  }
+}
+
+async function asEnviar(texto) {
+  texto = texto.trim();
+  if (!texto) return;
+  asAdd("eu", U.esc(texto));
+  asTexto.value = "";
+  const categorias = [...new Set([...U.CATEGORIAS, ...state.items.map((i) => i.categoria)])];
+  const pergunta = interpretarPergunta(texto, { categorias });
+  if (pergunta) { as.pendente = ""; return asResponderPergunta(pergunta); }
+  const ctx = {
+    contas: allContas(), categorias, hoje: today, inferir: U.inferCategoria,
+    contaPadrao: allContas().includes(localStorage.getItem("cf.ultimaConta")) ? localStorage.getItem("cf.ultimaConta") : ""
+  };
+  let lista = interpretarMensagem(texto, ctx);
+  // Resposta a "quanto foi?": junta a frase anterior com o valor agora dito ("gasolina" → "10")
+  if (as.pendente && (/^\s*[\d€]/.test(texto) || !lista.length)) {
+    const junto = interpretarMensagem(`${as.pendente} ${texto}`, ctx);
+    if (junto.length) lista = junto;
+  }
+  if (!lista.length) {
+    as.pendente = texto;
+    return asAdd("bot", `<p>Quanto foi? 💶 (ex.: “12,50”)</p>`);
+  }
+  as.pendente = "";
+  try {
+    await asLancar(lista);
+  } catch (err) {
+    asAdd("bot", `<p class="neg">Não consegui guardar: ${U.esc(err.message)}</p>`);
+  }
+}
+
+$("#asForm").addEventListener("submit", (e) => { e.preventDefault(); asEnviar(asTexto.value); });
+$("#asFechar").onclick = () => assist.close();
+assist.addEventListener("click", (e) => {
+  if (e.target === assist) return assist.close();
+  const s = e.target.closest("[data-as-sug]");
+  if (s) return asEnviar(s.dataset.asSug);
+  const u = e.target.closest("[data-as-undo]");
+  if (u) return asDesfazer(u.dataset.asUndo);
+  const ed = e.target.closest("[data-as-edit]");
+  if (ed) {
+    const it = state.items.find((i) => i.id === ed.dataset.asEdit);
+    if (!it) return toast("Lançamento ainda não sincronizado. Tente daqui a um segundo.", true);
+    assist.close();
+    openForm(it);
+  }
+});
+document.querySelectorAll("[data-assist]").forEach((b) => (b.onclick = openAssist));
+
+// Ditado por voz (se o navegador suportar; senão, o microfone do teclado do telemóvel também serve).
+const Reconhecimento = window.SpeechRecognition || window.webkitSpeechRecognition;
+let ouvindo = null;
+$("#asMic").onclick = () => {
+  if (!Reconhecimento) {
+    asTexto.focus();
+    return toast("Use o 🎤 do teclado para ditar");
+  }
+  if (ouvindo) return ouvindo.stop();
+  const rec = new Reconhecimento();
+  rec.lang = "pt-PT";
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+  const btn = $("#asMic");
+  rec.onstart = () => { ouvindo = rec; btn.classList.add("ouvindo"); };
+  rec.onresult = (e) => {
+    const r = e.results[e.results.length - 1];
+    asTexto.value = [...e.results].map((x) => x[0].transcript).join(" ");
+    if (r.isFinal) { rec.stop(); asEnviar(asTexto.value); }
+  };
+  rec.onerror = (e) => {
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") toast("Sem permissão para o microfone. Use o 🎤 do teclado.", true);
+  };
+  rec.onend = () => { ouvindo = null; btn.classList.remove("ouvindo"); };
+  try { rec.start(); } catch { toast("Use o 🎤 do teclado para ditar"); }
 };
 
 /* ================= EVENTOS GLOBAIS ================= */
