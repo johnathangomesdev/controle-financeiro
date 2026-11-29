@@ -1,9 +1,10 @@
 import {
   db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
   onAuthStateChanged, entrar, criarConta, recuperarSenha, entrarComGoogle, sair
-} from "./firebase.js?v=2.10.0";
-import * as U from "./utils.js?v=2.10.0";
-import { APP_VERSION } from "./version.js?v=2.10.0";
+} from "./firebase.js?v=2.11.0";
+import * as U from "./utils.js?v=2.11.0";
+import { APP_VERSION } from "./version.js?v=2.11.0";
+import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.11.0";
 
 /* ================= ESTADO ================= */
 
@@ -857,6 +858,97 @@ form.addEventListener("submit", async (e) => {
 
 $("#btnCancelar").onclick = () => dlg.close();
 
+/* ================= ADIÇÃO RÁPIDA (telemóvel) ================= */
+
+const quick = $("#quick");
+const qValor = $("#qValor");
+const qDesc = $("#qDesc");
+const ULTIMA_CONTA_KEY = "cf.ultimaConta";
+const q = { tipo: "despesa", conta: "" };
+const ehTelemovel = () => matchMedia("(max-width: 820px)").matches;
+
+// Categorias do tipo escolhido, as mais usadas primeiro; "Outros"/"Outras receitas" no fim.
+function categoriasRapidas(tipo) {
+  const uso = new Map();
+  state.items.filter((i) => i.tipo === tipo && i.categoria).forEach((i) => uso.set(i.categoria, (uso.get(i.categoria) || 0) + 1));
+  const base = tipo === "receita"
+    ? RECEITAS
+    : Object.keys(CAT_INFO).filter((c) => !RECEITAS.includes(c) && !["Utilidades", "Cartão", "Compras parceladas"].includes(c));
+  const todas = [...new Set([...base, ...uso.keys()])].filter((c) => c !== "Transferência");
+  const fim = tipo === "receita" ? "Outras receitas" : "Outros";
+  const ordem = U.CATEGORIAS;
+  return todas
+    .filter((c) => c !== fim)
+    .sort((a, b) => (uso.get(b) || 0) - (uso.get(a) || 0) || (ordem.indexOf(a) + 1 || 99) - (ordem.indexOf(b) + 1 || 99))
+    .concat(fim);
+}
+
+function renderQuick() {
+  quick.classList.toggle("receita", q.tipo === "receita");
+  quick.classList.toggle("despesa", q.tipo === "despesa");
+  quick.querySelectorAll("[data-qt]").forEach((b) => b.classList.toggle("active", b.dataset.qt === q.tipo));
+  $("#qContas").innerHTML = allContas().map((c) =>
+    `<button type="button" data-qconta="${U.esc(c)}" class="${c === q.conta ? "active" : ""}">${U.esc(c)}</button>`).join("");
+  $("#qCats").innerHTML = categoriasRapidas(q.tipo).map((c) =>
+    `<button type="button" class="q-cat" data-qcat="${U.esc(c)}" style="--c:${catInfo(c).cor}"><i>${catIcon(c)}</i><span>${U.esc(c)}</span></button>`).join("");
+}
+
+function openQuick() {
+  q.tipo = "despesa";
+  const contas = allContas();
+  const ultima = localStorage.getItem(ULTIMA_CONTA_KEY);
+  q.conta = contas.includes(ultima) ? ultima : "";
+  qValor.value = "";
+  qDesc.value = "";
+  ajustarValor();
+  renderQuick();
+  quick.showModal();
+  setTimeout(() => qValor.focus(), 50);
+}
+
+const lerValorRapido = () => parseFloat(qValor.value.replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+
+quick.addEventListener("click", async (e) => {
+  if (e.target === quick) return quick.close(); // toque fora da folha
+  const t = e.target.closest("[data-qt]");
+  if (t) { q.tipo = t.dataset.qt; return renderQuick(); }
+  const c = e.target.closest("[data-qconta]");
+  if (c) { q.conta = q.conta === c.dataset.qconta ? "" : c.dataset.qconta; return renderQuick(); }
+  const cat = e.target.closest("[data-qcat]");
+  if (!cat) return;
+  const valor = Math.round(lerValorRapido() * 100) / 100;
+  if (!(valor > 0)) { toast("Escreva o valor primeiro", true); return qValor.focus(); }
+  const categoria = cat.dataset.qcat;
+  const descricao = qDesc.value.trim() || categoria;
+  quick.querySelectorAll(".q-cat").forEach((b) => (b.disabled = true));
+  try {
+    await addDoc(collection(db, COL), {
+      tipo: q.tipo, descricao, valor, categoria, conta: q.conta, contaDestino: "",
+      status: "pago", data: today, createdAt: Date.now()
+    });
+    if (q.conta) localStorage.setItem(ULTIMA_CONTA_KEY, q.conta);
+    quick.close();
+    toast(`${q.tipo === "receita" ? "+" : "−"}${U.money(valor)} · ${categoria} guardado`);
+  } catch (err) {
+    toast("Erro ao guardar: " + err.message, true);
+    quick.querySelectorAll(".q-cat").forEach((b) => (b.disabled = false));
+  }
+});
+
+// O campo do valor cresce com o número, para o "€" ficar sempre colado.
+const ajustarValor = () => (qValor.style.width = `${Math.max(4.2, qValor.value.length + 0.6)}ch`);
+qValor.addEventListener("input", ajustarValor);
+
+// "Concluído" no teclado fecha o teclado para mostrar as categorias.
+[qValor, qDesc].forEach((el) => el.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); el.blur(); } }));
+
+$("#qFechar").onclick = () => quick.close();
+$("#qMais").onclick = () => {
+  const v = lerValorRapido();
+  quick.close();
+  openForm(null, { tipo: q.tipo, valor: v > 0 ? v : "", descricao: qDesc.value.trim(), conta: q.conta });
+};
+
 /* ================= EVENTOS GLOBAIS ================= */
 
 document.addEventListener("click", (e) => {
@@ -888,7 +980,8 @@ window.addEventListener("hashchange", () => {
 $("#prevMonth").onclick = () => { state.month = U.shiftMonth(state.month, -1); render(); };
 $("#nextMonth").onclick = () => { state.month = U.shiftMonth(state.month, 1); render(); };
 $("#thisMonth").onclick = () => { state.month = cyc(today); render(); };
-document.querySelectorAll(".btn-nova").forEach((b) => (b.onclick = () => openForm()));
+// No telemóvel, "Nova" abre a adição rápida; no computador, o formulário completo.
+document.querySelectorAll(".btn-nova").forEach((b) => (b.onclick = () => (ehTelemovel() ? openQuick() : openForm())));
 
 document.addEventListener("keydown", (e) => {
   if (dlg.open || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
