@@ -67,13 +67,15 @@ Os registos da versão antiga (só com `data`, `tipo`, `descricao` e `valor`) co
 - **Segurança da página:** as descrições eram inseridas com `innerHTML` sem *escape*, o que permitia injetar HTML. Agora são escapadas.
 - **Cancelar/apagar:** apagar não pedia confirmação. Agora pede.
 
-## ⚠️ Segurança: falta ativar login
+## 🔒 Segurança
 
-Neste momento o Firestore aceita leitura e escrita de qualquer pessoa. Quem conhecer o endereço do app consegue ver e apagar os dados. Para proteger:
+O app exige **login com Google**. Mas quem protege os dados de verdade são as **regras do Firestore**, porque a config do Firebase é pública. Para configurar no [Firebase Console](https://console.firebase.google.com/project/controlefinanceiro-e7216):
 
-1. **Ativar o login com Google:** no Firebase Console, abra *Authentication → Sign-in method* e ative **Google**. Depois, em *Settings → Authorized domains*, adicione `johnathangomesdev.github.io`.
-2. **Restringir o acesso:** publique as regras de [`firestore.rules`](firestore.rules), trocando o email pelo seu. Isso pode ser feito no Console (*Firestore → Rules*) ou com `firebase deploy --only firestore:rules`.
-3. **Pôr o login no app:** só depois dos passos 1 e 2, adicione o login com Google ao app (`signInWithPopup`). Sem isso, as novas regras bloqueiam o app.
+1. **Ativar o login com Google:** em *Authentication → Sign-in method*, ative **Google**.
+2. **Autorizar o domínio do app:** em *Authentication → Settings → Authorized domains*, adicione `johnathangomesdev.github.io`.
+3. **Fechar o banco:** em *Firestore Database → Rules*, cole as regras de [`firestore.rules`](firestore.rules), troque `SEU_EMAIL@gmail.com` pelo seu email Google e clique em **Publicar**.
+
+Depois do passo 3, só a conta indicada consegue ler ou alterar os dados. Qualquer outra pessoa, mesmo com o link ou com a config do Firebase, recebe "permission denied".
 
 ## Correr localmente
 

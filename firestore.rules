@@ -1,12 +1,12 @@
 rules_version = '2';
-// Regras recomendadas (ainda NÃO publicadas). Só o seu email Google pode ler/escrever.
-// Publicar apenas depois de ativar o login Google no app (ver README).
+// Só a conta Google indicada pode ler/escrever. Tudo o resto é negado.
+// Troque SEU_EMAIL@gmail.com pelo seu email e publique em Firestore Database → Rules.
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /movimentacoes/{id} {
+    match /{document=**} {
       allow read, write: if request.auth != null
                          && request.auth.token.email == "SEU_EMAIL@gmail.com"
-                         && request.auth.token.email_verified;
+                         && request.auth.token.email_verified == true;
     }
   }
 }

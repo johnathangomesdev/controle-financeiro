@@ -1,6 +1,9 @@
-import { db, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch } from "./firebase.js?v=2.5.0";
-import * as U from "./utils.js?v=2.5.0";
-import { APP_VERSION } from "./version.js?v=2.5.0";
+import {
+  db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
+  onAuthStateChanged, entrarComGoogle, sair
+} from "./firebase.js?v=2.6.0";
+import * as U from "./utils.js?v=2.6.0";
+import { APP_VERSION } from "./version.js?v=2.6.0";
 
 /* ================= ESTADO ================= */
 
@@ -43,19 +46,65 @@ const allCategorias = () => [...new Set([...U.CATEGORIAS, ...state.items.map((i)
 
 /* ================= DADOS ================= */
 
-onSnapshot(
-  collection(db, COL),
-  (snap) => {
-    state.items = snap.docs.map((d) => U.normalize(d.id, d.data()));
-    recalcCiclos();
-    state.loaded = true;
-    render();
-    estenderFixos();
-  },
-  (err) => {
-    view.innerHTML = `<div class="card error"><h3>Não foi possível ligar ao Firebase</h3><p>${U.esc(err.message)}</p></div>`;
+/* ---------- Login ---------- */
+
+let pararDados = null;
+const loginEl = $("#login");
+
+function mostrarLogin(msg = "") {
+  loginEl.hidden = false;
+  $("#loginMsg").textContent = msg;
+  $("#loginMsg").hidden = !msg;
+}
+
+$("#btnLogin").onclick = async () => {
+  const b = $("#btnLogin");
+  b.disabled = true;
+  try {
+    await entrarComGoogle();
+  } catch (err) {
+    const msgs = {
+      "auth/unauthorized-domain": "Este endereço ainda não está autorizado no Firebase (Authentication → Settings → Authorized domains).",
+      "auth/operation-not-allowed": "O login com Google ainda não está ativado no Firebase (Authentication → Sign-in method).",
+      "auth/popup-closed-by-user": ""
+    };
+    mostrarLogin(err.code in msgs ? msgs[err.code] : `Não foi possível entrar: ${err.message}`);
+  } finally {
+    b.disabled = false;
   }
-);
+};
+
+async function terminarSessao() {
+  await sair();
+  toast("Sessão terminada");
+}
+document.addEventListener("click", (e) => { if (e.target.closest("[data-sair]")) terminarSessao(); });
+
+onAuthStateChanged(auth, (user) => {
+  if (pararDados) { pararDados(); pararDados = null; }
+  state.items = [];
+  state.loaded = false;
+  document.querySelectorAll("[data-user]").forEach((el) => (el.textContent = user ? user.email : ""));
+  if (!user) return mostrarLogin();
+  loginEl.hidden = true;
+  render();
+  pararDados = onSnapshot(
+    collection(db, COL),
+    (snap) => {
+      state.items = snap.docs.map((d) => U.normalize(d.id, d.data()));
+      recalcCiclos();
+      state.loaded = true;
+      render();
+      estenderFixos();
+    },
+    (err) => {
+      if (err.code === "permission-denied") {
+        return mostrarLogin(`A conta ${user.email} não tem acesso a estes dados. Entre com a conta autorizada.`);
+      }
+      view.innerHTML = `<div class="card error"><h3>Não foi possível ligar ao Firebase</h3><p>${U.esc(err.message)}</p></div>`;
+    }
+  );
+});
 
 const ref = (id) => doc(db, COL, id);
 
@@ -463,8 +512,9 @@ function renderAjustes() {
     </section>
 
     <section class="card">
-      <div class="card-head"><h3>Segurança</h3></div>
-      <p class="hint">O banco não tem login: qualquer pessoa com o endereço do app consegue ler e alterar os dados. Veja o README do repositório para ativar login com Google e as regras do Firestore.</p>
+      <div class="card-head"><h3>Conta</h3></div>
+      <p class="hint">Sessão iniciada como <b data-user>${U.esc(auth.currentUser?.email || "")}</b>. O acesso aos dados é controlado pelas regras do Firestore: só a conta autorizada consegue ler ou alterar.</p>
+      <button class="ghost" data-sair>Terminar sessão</button>
     </section>`;
 
   $("#salvarInicio").onclick = () => {

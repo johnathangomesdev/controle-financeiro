@@ -72,7 +72,24 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .sidebar nav a span { width: 1.2rem; text-align: center; }
 .sidebar nav a:hover { background: var(--panel-2); color: var(--text); }
 .sidebar nav a.active { background: var(--panel-2); color: var(--text); box-shadow: inset 3px 0 var(--accent); }
-.kbd { margin-top: auto; padding: 0 .5rem; font-size: .75rem; }
+.kbd { padding: 0 .5rem; font-size: .75rem; }
+.user-box { margin-top: auto; padding: .6rem .5rem; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: .4rem; }
+.user-box small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.small { padding: .35rem .7rem; font-size: .82rem; align-self: flex-start; }
+
+.login {
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 1rem;
+  background: radial-gradient(circle at 30% 20%, #16244a, var(--bg) 60%);
+}
+.login-card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 2.2rem 2rem;
+  width: min(380px, 100%); text-align: center; box-shadow: 0 30px 80px rgba(0, 0, 0, .45);
+}
+.login-logo { font-size: 2.6rem; }
+.login-card h1 { margin: .4rem 0 .3rem; font-size: 1.4rem; }
+.login-card p { margin: 0 0 1.4rem; }
+button.google { display: inline-flex; align-items: center; gap: .6rem; background: #fff; color: #1f2937; padding: .7rem 1.2rem; }
+.login-msg { margin: 1rem 0 0 !important; color: var(--warn); font-size: .88rem; }
 
 main { padding: 1.4rem 2rem 3rem; min-width: 0; max-width: 1280px; width: 100%; }
 .version {
