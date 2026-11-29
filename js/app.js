@@ -1,9 +1,9 @@
 import {
   db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
   onAuthStateChanged, entrar, criarConta, recuperarSenha, entrarComGoogle, sair
-} from "./firebase.js?v=2.8.0";
-import * as U from "./utils.js?v=2.8.0";
-import { APP_VERSION } from "./version.js?v=2.8.0";
+} from "./firebase.js?v=2.9.0";
+import * as U from "./utils.js?v=2.9.0";
+import { APP_VERSION } from "./version.js?v=2.9.0";
 
 /* ================= ESTADO ================= */
 
@@ -361,8 +361,14 @@ function renderDashboard() {
     options: {
       maintainAspectRatio: false,
       interaction: { mode: "index", intersect: false },
-      scales: { y: { ticks: { callback: (v) => U.money(v).replace(",00", "") } } },
-      plugins: { tooltip: { callbacks: { label: (c) => ` ${c.dataset.label}: ${U.money(c.raw)}` } } }
+      scales: {
+        x: { ticks: { maxRotation: 0, autoSkip: true, autoSkipPadding: 6 } },
+        y: { ticks: { maxTicksLimit: 6, callback: (v) => (Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString("pt-PT")}k €` : `${v} €`) } }
+      },
+      plugins: {
+        legend: { labels: { boxWidth: 12, boxHeight: 12, padding: 12 } },
+        tooltip: { callbacks: { label: (c) => ` ${c.dataset.label}: ${U.money(c.raw)}` } }
+      }
     }
   });
 }
@@ -378,21 +384,23 @@ const color = (k) => PALETTE[k % PALETTE.length];
 function renderMov() {
   const f = state.f;
   const opt = (arr, sel) => arr.map((v) => `<option value="${U.esc(v)}" ${v === sel ? "selected" : ""}>${U.esc(v)}</option>`).join("");
+  const ativos = ["tipo", "categoria", "conta", "status"].filter((k) => f[k]).length;
   view.innerHTML = `
-    <section class="card filters">
+    <section class="card filters ${state.filtrosAbertos ? "open" : ""}">
+      <input id="fQ" type="search" placeholder="Pesquisar descrição…" value="${U.esc(f.q)}">
       <select id="fPeriodo">
         <option value="mes" ${f.periodo === "mes" ? "selected" : ""}>Mês selecionado</option>
         <option value="ano" ${f.periodo === "ano" ? "selected" : ""}>Ano ${state.month.slice(0, 4)}</option>
         <option value="todos" ${f.periodo === "todos" ? "selected" : ""}>Todo o período</option>
       </select>
-      <input id="fQ" type="search" placeholder="Pesquisar descrição…" value="${U.esc(f.q)}">
-      <select id="fTipo"><option value="">Todos os tipos</option>
+      <button class="ghost" id="fToggle" aria-expanded="${!!state.filtrosAbertos}">Filtros${ativos ? ` (${ativos})` : ""} ${state.filtrosAbertos ? "▴" : "▾"}</button>
+      <select id="fTipo" class="f-extra"><option value="">Todos os tipos</option>
         ${opt(["receita", "despesa", "transferencia"], f.tipo).replace(">transferencia<", ">transferência<")}</select>
-      <select id="fCategoria"><option value="">Todas as categorias</option>${opt([...allCategorias(), "Transferência"], f.categoria)}</select>
-      <select id="fConta"><option value="">Todas as contas</option>${opt([...allContas(), "Sem conta"], f.conta)}</select>
-      <select id="fStatus"><option value="">Pago e previsto</option>${opt(["pago", "previsto"], f.status)}</select>
-      <button class="ghost" id="fLimpar">Limpar</button>
-      <button class="ghost" id="fCsv" title="Exportar a lista filtrada para Excel">⬇ CSV</button>
+      <select id="fCategoria" class="f-extra"><option value="">Todas as categorias</option>${opt([...allCategorias(), "Transferência"], f.categoria)}</select>
+      <select id="fConta" class="f-extra"><option value="">Todas as contas</option>${opt([...allContas(), "Sem conta"], f.conta)}</select>
+      <select id="fStatus" class="f-extra"><option value="">Pago e previsto</option>${opt(["pago", "previsto"], f.status)}</select>
+      <button class="ghost f-extra" id="fLimpar">Limpar</button>
+      <button class="ghost f-extra" id="fCsv" title="Exportar a lista filtrada para Excel">⬇ CSV</button>
     </section>
     <section id="movBody"></section>`;
 
@@ -403,6 +411,7 @@ function renderMov() {
   });
   bind("#fPeriodo", "periodo"); bind("#fQ", "q"); bind("#fTipo", "tipo");
   bind("#fCategoria", "categoria"); bind("#fConta", "conta"); bind("#fStatus", "status");
+  $("#fToggle").onclick = () => { state.filtrosAbertos = !state.filtrosAbertos; render(); };
   $("#fLimpar").onclick = () => { state.f = { periodo: state.f.periodo, q: "", tipo: "", categoria: "", conta: "", status: "" }; render(); };
   $("#fCsv").onclick = () => U.download(`movimentacoes-${today}.csv`, U.toCSV(filtered()), "text/csv;charset=utf-8");
   renderMovBody();
