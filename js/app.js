@@ -1,5 +1,6 @@
-import { db, COL, collection, updateDoc, deleteDoc, doc, onSnapshot, writeBatch } from "./firebase.js";
-import * as U from "./utils.js";
+import { db, COL, collection, updateDoc, deleteDoc, doc, onSnapshot, writeBatch } from "./firebase.js?v=2.4.0";
+import * as U from "./utils.js?v=2.4.0";
+import { APP_VERSION } from "./version.js?v=2.4.0";
 
 /* ================= ESTADO ================= */
 
@@ -664,6 +665,27 @@ function toast(msg, err = false) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (t.className = ""), 2800);
 }
+
+/* ================= VERSÃO ================= */
+
+$("#appVersion").textContent = `v${APP_VERSION}`;
+
+// Verifica se foi publicada uma versão nova (version.json nunca vem da cache).
+async function checkUpdate() {
+  try {
+    const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
+    const { version } = await r.json();
+    if (version && version !== APP_VERSION) {
+      const el = $("#appVersion");
+      el.textContent = `v${APP_VERSION} → v${version} · atualizar`;
+      el.classList.add("update");
+      el.onclick = () => location.reload();
+    }
+  } catch {}
+}
+checkUpdate();
+setInterval(checkUpdate, 5 * 60 * 1000);
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && checkUpdate());
 
 /* ================= CHART.JS ================= */
 
