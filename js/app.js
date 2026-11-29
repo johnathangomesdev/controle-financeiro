@@ -66,7 +66,14 @@ async function marcarPago(id) {
 
 async function apagar(id) {
   const it = state.items.find((i) => i.id === id);
-  if (!it || !confirm(`Apagar “${it.descricao}” (${U.money(it.valor)} em ${U.fmtDate(it.data)})?`)) return;
+  if (!it || !confirm(`Apagar “${U.titulo(it)}” (${U.money(it.valor)} em ${U.fmtDate(it.data)})?`)) return;
+  const seguintes = it.grupo ? state.items.filter((i) => i.grupo === it.grupo && i.parcela > it.parcela) : [];
+  if (seguintes.length && confirm(`Apagar também as ${seguintes.length} parcela(s) seguinte(s) desta compra?`)) {
+    const b = writeBatch(db);
+    [it, ...seguintes].forEach((i) => b.delete(ref(i.id)));
+    await b.commit();
+    return toast(`${seguintes.length + 1} parcelas apagadas`);
+  }
   await deleteDoc(ref(id));
   toast("Movimentação apagada");
 }
@@ -138,7 +145,7 @@ function renderDashboard() {
         <div class="card-head"><h3>Pendentes</h3><span class="muted">${pendentes.length} item(ns)</span></div>
         ${pendentes.length ? `<ul class="list">${pendentes.map((i) => `
           <li class="${i.data < today ? "late" : ""}">
-            <div class="grow"><div>${U.esc(i.descricao)}</div>
+            <div class="grow"><div>${U.esc(U.titulo(i))}</div>
               <small class="muted">${U.fmtDate(i.data)} · ${U.esc(i.categoria)}${i.data < today ? " · <b class='neg'>atrasado</b>" : ""}</small></div>
             <b class="${i.tipo === "receita" ? "pos" : "neg"}">${i.tipo === "receita" ? "+" : "−"}${U.money(i.valor)}</b>
             <button class="icon ok" data-act="pago" data-id="${i.id}" title="Marcar como ${i.tipo === "receita" ? "recebido" : "pago"}">✓</button>
@@ -161,7 +168,7 @@ function renderDashboard() {
       <div class="card">
         <div class="card-head"><h3>Maiores despesas do mês</h3></div>
         ${maiores.length ? `<ul class="list">${maiores.map((i) => `
-          <li><div class="grow"><div>${U.esc(i.descricao)}</div><small class="muted">${U.fmtDate(i.data)} · ${U.esc(i.categoria)}</small></div>
+          <li><div class="grow"><div>${U.esc(U.titulo(i))}</div><small class="muted">${U.fmtDate(i.data)} · ${U.esc(i.categoria)}</small></div>
           <b>${U.money(i.valor)}</b></li>`).join("")}</ul>` : empty("Sem despesas neste mês.")}
       </div>
     </section>`;
@@ -282,7 +289,7 @@ function row(i) {
   const conta = i.tipo === "transferencia" ? `${U.esc(i.conta || "?")} → ${U.esc(i.contaDestino || "?")}` : U.esc(i.conta) || `<span class="muted">—</span>`;
   return `<tr class="${i.status === "previsto" ? "is-prev" : ""}">
     <td data-l="Data">${U.fmtDate(i.data)}</td>
-    <td data-l="Descrição" class="desc">${U.esc(i.descricao)}</td>
+    <td data-l="Descrição" class="desc">${U.esc(i.descricao)}${i.parcelas ? `<span class="chip parc" title="Parcela ${i.parcela} de ${i.parcelas}${i.valorTotal ? " · total " + U.money(i.valorTotal) : ""}">${i.parcela}/${i.parcelas}</span>` : ""}</td>
     <td data-l="Categoria"><span class="chip">${U.esc(i.categoria)}</span></td>
     <td data-l="Conta">${conta}</td>
     <td data-l="Estado"><span class="badge ${i.status}">${i.status === "pago" ? (i.tipo === "receita" ? "recebido" : "pago") : "previsto"}</span></td>
@@ -343,7 +350,7 @@ function renderProjecao() {
       <div class="card">
         <div class="card-head"><h3>Previstos lançados</h3><span class="muted">${proximos.length}</span></div>
         ${proximos.length ? `<ul class="list">${proximos.map((i) => `
-          <li class="${i.data < today ? "late" : ""}"><div class="grow"><div>${U.esc(i.descricao)}</div><small class="muted">${U.fmtDate(i.data)} · ${U.esc(i.categoria)}</small></div>
+          <li class="${i.data < today ? "late" : ""}"><div class="grow"><div>${U.esc(U.titulo(i))}</div><small class="muted">${U.fmtDate(i.data)} · ${U.esc(i.categoria)}</small></div>
           <b class="${i.tipo === "receita" ? "pos" : "neg"}">${i.tipo === "receita" ? "+" : "−"}${U.money(i.valor)}</b>
           <button class="icon ok" data-act="pago" data-id="${i.id}" title="Marcar como pago">✓</button></li>`).join("")}</ul>` : empty("Nenhum previsto lançado.")}
       </div>
@@ -386,7 +393,7 @@ function renderAjustes() {
       <div class="card-head"><h3>Corrigir textos</h3><span class="muted">${corrigir.length}</span></div>
       ${corrigir.length ? `
         <p class="hint">Lançamentos com acentos corrompidos (ex.: “TransferÃªncia”) ou com “(previsto)” escrito na descrição. O app já os mostra corrigidos; este botão grava a correção no banco.</p>
-        <ul class="list">${corrigir.slice(0, 30).map((i) => `<li><span class="grow">${U.esc(i.descricao)}</span><small class="muted">${U.fmtDate(i.data)}</small></li>`).join("")}</ul>
+        <ul class="list">${corrigir.slice(0, 30).map((i) => `<li><span class="grow">${U.esc(U.titulo(i))}</span><small class="muted">${U.fmtDate(i.data)}</small></li>`).join("")}</ul>
         <button id="fixTxt">Corrigir ${corrigir.length} lançamento(s)</button>` : empty("Tudo certo. ✔")}
     </section>
 
@@ -394,7 +401,7 @@ function renderAjustes() {
       <div class="card-head"><h3>Possíveis duplicados</h3><span class="muted">${dups.length} grupo(s)</span></div>
       ${dups.length ? `<p class="hint">Mesma data, descrição e valor (diferença ≤ 0,05 €). Apague o que estiver a mais.</p>
         ${dups.map((g) => `<ul class="list dup">${g.map((i) => `
-          <li><div class="grow"><div>${U.esc(i.descricao)}</div><small class="muted">${U.fmtDate(i.data)} · ${U.esc(i.categoria)}</small></div>
+          <li><div class="grow"><div>${U.esc(U.titulo(i))}</div><small class="muted">${U.fmtDate(i.data)} · ${U.esc(i.categoria)}</small></div>
           <b>${U.money(i.valor)}</b><button class="icon danger" data-act="del" data-id="${i.id}" title="Apagar">🗑</button></li>`).join("")}</ul>`).join("")}`
         : empty("Nenhum duplicado encontrado. ✔")}
     </section>
@@ -448,7 +455,9 @@ function openForm(item = null, preset = {}) {
   form.categoria.value = v.categoria;
   form.status.value = v.status;
   form.repetir.value = 1;
-  $("#repetirWrap").hidden = !!item;
+  form.pagamento.value = "avista";
+  form.parcelas.value = 3;
+  form.valorModo.value = "total";
   $("#dlDesc").innerHTML = [...new Set(state.items.map((i) => i.descricao))].sort().map((d) => `<option value="${U.esc(d)}">`).join("");
   $("#dlCat").innerHTML = allCategorias().map((c) => `<option value="${U.esc(c)}">`).join("");
   const contas = allContas();
@@ -469,9 +478,41 @@ function syncTipo() {
   $("#contaLabel").textContent = t === "transferencia" ? "De (conta)" : "Conta";
   form.querySelectorAll(".seg button").forEach((b) => b.classList.toggle("active", b.dataset.tipo === t));
   $("#statusPago").textContent = t === "receita" ? "Recebido" : "Pago";
+  $("#pagWrap").hidden = t !== "despesa" || !!state.editing;
+  syncPag();
+}
+
+const isParcelado = () => !state.editing && form.tipo.value === "despesa" && form.pagamento.value === "parcelado";
+
+function syncPag() {
+  const p = isParcelado();
+  $("#parcWrap").hidden = !p;
+  $("#parcInfo").hidden = !p;
+  $("#repetirWrap").hidden = !!state.editing || p;
+  $("#valorLabel").textContent = p ? (form.valorModo.value === "total" ? "Valor total (€)" : "Valor da parcela (€)") : "Valor (€)";
+  $("#dataLabel").textContent = p ? "Data da 1.ª parcela" : "Data";
+  if (!p) return;
+  const plano = planoParcelas();
+  $("#parcPreview").textContent = plano
+    ? `${plano.n}x de ${U.money(plano.valores[plano.n - 1])}${plano.valores[0] !== plano.valores[plano.n - 1] ? ` (1.ª: ${U.money(plano.valores[0])})` : ""} · total ${U.money(plano.total)} · última em ${U.monthLabel(U.addMonths(form.data.value || today, plano.n - 1).slice(0, 7))}`
+    : "Indique o valor e o número de parcelas.";
+}
+
+function lerValor() {
+  return Math.round(parseFloat(String(form.valor.value).replace(",", ".")) * 100) / 100;
+}
+
+function planoParcelas() {
+  const v = lerValor();
+  const n = parseInt(form.parcelas.value, 10);
+  if (!(v > 0) || !(n >= 2 && n <= 48)) return null;
+  const total = form.valorModo.value === "total" ? v : Math.round(v * n * 100) / 100;
+  return { n, total, valores: form.valorModo.value === "total" ? U.splitParcelas(total, n) : Array(n).fill(v) };
 }
 
 form.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => { form.tipo.value = b.dataset.tipo; syncTipo(); }));
+["pagamento", "parcelas", "valor"].forEach((n) => form[n].addEventListener("input", syncPag));
+form.querySelectorAll("input[name=valorModo]").forEach((r) => r.addEventListener("change", syncPag));
 
 form.descricao.addEventListener("change", () => {
   if (state.editing) return;
@@ -483,12 +524,15 @@ form.descricao.addEventListener("change", () => {
 });
 form.data.addEventListener("change", () => {
   if (!state.editing) form.status.value = form.data.value > today ? "previsto" : "pago";
+  syncPag();
 });
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const valor = Math.round(parseFloat(String(form.valor.value).replace(",", ".")) * 100) / 100;
+  const valor = lerValor();
   if (!(valor > 0)) return toast("Indique um valor maior que zero", true);
+  const plano = isParcelado() ? planoParcelas() : null;
+  if (isParcelado() && !plano) return toast("Número de parcelas entre 2 e 48", true);
   const tipo = form.tipo.value;
   const descricao = form.descricao.value.trim() || (tipo === "transferencia" ? "Transferência" : "Outros");
   const payload = {
@@ -508,6 +552,21 @@ form.addEventListener("submit", async (e) => {
     if (state.editing) {
       await updateDoc(ref(state.editing.id), { ...payload, data: form.data.value });
       toast("Alterações guardadas");
+    } else if (plano) {
+      const batch = writeBatch(db);
+      const now = Date.now();
+      const grupo = "p" + now.toString(36);
+      plano.valores.forEach((v, k) => {
+        const data = U.addMonths(form.data.value, k);
+        batch.set(doc(collection(db, COL)), {
+          ...payload, data, valor: v,
+          status: k === 0 ? payload.status : data > today ? "previsto" : payload.status,
+          parcela: k + 1, parcelas: plano.n, grupo, valorTotal: plano.total,
+          createdAt: now + k
+        });
+      });
+      await batch.commit();
+      toast(`Compra parcelada em ${plano.n}x criada`);
     } else {
       const n = Math.min(Math.max(parseInt(form.repetir.value, 10) || 1, 1), 36);
       const batch = writeBatch(db);

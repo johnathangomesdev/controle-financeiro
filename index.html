@@ -54,8 +54,25 @@
     </div>
 
     <div class="field-row">
-      <label>Valor (€)<input name="valor" inputmode="decimal" placeholder="0,00" required></label>
-      <label>Data<input name="data" type="date" required></label>
+      <label><span id="valorLabel">Valor (€)</span><input name="valor" inputmode="decimal" placeholder="0,00" required></label>
+      <label><span id="dataLabel">Data</span><input name="data" type="date" required></label>
+    </div>
+
+    <div class="field-row" id="pagWrap">
+      <label>Pagamento
+        <select name="pagamento">
+          <option value="avista">À vista</option>
+          <option value="parcelado">Parcelado</option>
+        </select>
+      </label>
+      <label id="parcWrap" hidden>Nº de parcelas<input name="parcelas" type="number" min="2" max="48" value="3"></label>
+    </div>
+    <div id="parcInfo" class="parc-info" hidden>
+      <div class="radios">
+        <label class="inline"><input type="radio" name="valorModo" value="total" checked> Valor é o total da compra</label>
+        <label class="inline"><input type="radio" name="valorModo" value="parcela"> Valor é de cada parcela</label>
+      </div>
+      <p id="parcPreview"></p>
     </div>
 
     <label>Descrição<input name="descricao" list="dlDesc" placeholder="ex.: Mercado Mercadona" autocomplete="off"></label>

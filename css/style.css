@@ -159,6 +159,13 @@ dialog h2 { margin: 0 0 1rem; font-size: 1.2rem; }
 .seg button.active[data-tipo="despesa"] { background: rgba(248, 113, 113, .18); color: var(--neg); }
 .seg button.active[data-tipo="receita"] { background: rgba(52, 211, 153, .18); color: var(--pos); }
 .seg button.active[data-tipo="transferencia"] { background: rgba(96, 165, 250, .18); color: var(--accent); }
+.parc-info { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: .7rem .8rem; }
+.parc-info[hidden] { display: none; }
+.parc-info .radios { display: flex; gap: 1rem; flex-wrap: wrap; }
+#form label.inline { flex-direction: row; align-items: center; gap: .4rem; color: var(--text); font-size: .85rem; flex: none; }
+#form label.inline input { width: auto; }
+#parcPreview { margin: .5rem 0 0; font-size: .85rem; color: var(--accent); }
+.chip.parc { color: var(--accent); border-color: rgba(96, 165, 250, .35); margin-left: .35rem; }
 .dlg-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .4rem; }
 
 /* ---------- Toast ---------- */

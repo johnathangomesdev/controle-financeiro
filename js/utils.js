@@ -143,11 +143,25 @@ export function normalize(id, x) {
     contaDestino: x.contaDestino || "",
     status,
     createdAt: Number(x.createdAt) || 0,
+    parcela: Number(x.parcela) || 0,
+    parcelas: Number(x.parcelas) || 0,
+    grupo: x.grupo || "",
+    valorTotal: Number(x.valorTotal) || 0,
     precisaCorrecao: descricao !== rawDesc // texto corrompido ou "(previsto)" na descrição
   };
 }
 
-export const sign = (i) => (i.tipo === "receita" ? i.valor : i.tipo === "despesa" ? -i.valor : 0);
+// Descrição para mostrar, com "(2/3)" nas compras parceladas.
+export const titulo = (i) => (i.parcelas ? `${i.descricao} (${i.parcela}/${i.parcelas})` : i.descricao);
+
+// Divide um total em n parcelas em cêntimos exatos (o resto vai para a 1.ª parcela).
+export function splitParcelas(total, n) {
+  const c = Math.round(total * 100);
+  const base = Math.floor(c / n);
+  return Array.from({ length: n }, (_, k) => (base + (k === 0 ? c - base * n : 0)) / 100);
+}
+
+export const sign =(i) => (i.tipo === "receita" ? i.valor : i.tipo === "despesa" ? -i.valor : 0);
 
 export const sumBy = (items, tipo, status) =>
   items.filter((i) => i.tipo === tipo && (!status || i.status === status)).reduce((a, i) => a + i.valor, 0);
@@ -193,6 +207,6 @@ export function toCSV(items) {
   const head = ["data", "tipo", "descricao", "categoria", "conta", "conta_destino", "status", "valor"];
   const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
   const rows = items.map((i) =>
-    [i.data, i.tipo, i.descricao, i.categoria, i.conta, i.contaDestino, i.status, i.valor.toFixed(2).replace(".", ",")].map(q).join(";"));
+    [i.data, i.tipo, titulo(i), i.categoria, i.conta, i.contaDestino, i.status, i.valor.toFixed(2).replace(".", ",")].map(q).join(";"));
   return "﻿" + [head.join(";"), ...rows].join("\r\n");
 }

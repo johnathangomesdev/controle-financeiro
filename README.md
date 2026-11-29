@@ -19,6 +19,7 @@ App web de finanças pessoais (EUR) em HTML/CSS/JS puro, com dados no **Firebase
 - **Formulário:**
   - despesa, receita ou transferência;
   - categoria automática, conta e estado (pago/previsto);
+  - **compra à vista ou parcelada:** cada parcela entra no seu mês, marcada como "2/3". Pode indicar o total ou o valor de cada parcela, e os cêntimos são divididos sem erro. Ao apagar uma parcela, o app oferece apagar também as seguintes;
   - **repetir por N meses** para contas fixas;
   - preenche categoria e conta a partir de uma descrição já usada.
 - **Projeção:** próximos 6 meses, custo médio mensal por categoria (últimos 3 meses) e lista dos previstos.
@@ -42,6 +43,10 @@ App web de finanças pessoais (EUR) em HTML/CSS/JS puro, com dados no **Firebase
 | `contaDestino` | string | só em transferências                           |
 | `status`       | string | `pago` · `previsto` (padrão: `pago`)           |
 | `createdAt`    | number | timestamp em ms                                |
+| `parcela`      | number | n.º da parcela (1, 2, 3…), só em parceladas    |
+| `parcelas`     | number | total de parcelas                              |
+| `grupo`        | string | id comum a todas as parcelas da mesma compra   |
+| `valorTotal`   | number | valor total da compra parcelada                |
 
 Os registos da versão antiga (só com `data`, `tipo`, `descricao` e `valor`) continuam a funcionar.
 
