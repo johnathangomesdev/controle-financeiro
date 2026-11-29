@@ -1,9 +1,9 @@
 import {
   db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
-  onAuthStateChanged, entrar, criarConta, recuperarSenha, sair
-} from "./firebase.js?v=2.7.0";
-import * as U from "./utils.js?v=2.7.0";
-import { APP_VERSION } from "./version.js?v=2.7.0";
+  onAuthStateChanged, entrar, criarConta, recuperarSenha, entrarComGoogle, sair
+} from "./firebase.js?v=2.8.0";
+import * as U from "./utils.js?v=2.8.0";
+import { APP_VERSION } from "./version.js?v=2.8.0";
 
 /* ================= ESTADO ================= */
 
@@ -105,6 +105,21 @@ loginForm.addEventListener("submit", async (e) => {
     b.disabled = false;
   }
 });
+
+$("#btnGoogle").onclick = async () => {
+  const b = $("#btnGoogle");
+  b.disabled = true;
+  try {
+    await entrarComGoogle();
+  } catch (err) {
+    if (err.code === "auth/popup-closed-by-user" || err.code === "auth/cancelled-popup-request") return;
+    if (err.code === "auth/popup-blocked") return mostrarLogin("O navegador bloqueou a janela do Google. Permita popups para este site e tente de novo.");
+    if (err.code === "auth/account-exists-with-different-credential") return mostrarLogin("Este email já tem conta com palavra-passe. Entre com email e palavra-passe.");
+    mostrarLogin(erroAuth(err));
+  } finally {
+    b.disabled = false;
+  }
+};
 
 $("#lnkReset").onclick = async () => {
   const email = loginForm.email.value.trim();

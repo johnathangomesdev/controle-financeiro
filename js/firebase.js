@@ -5,6 +5,7 @@ import {
 import {
   initializeAuth, browserLocalPersistence, browserSessionPersistence,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail,
+  GoogleAuthProvider, signInWithPopup, browserPopupRedirectResolver,
   signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
 
@@ -32,4 +33,12 @@ export const entrar = (email, senha) => signInWithEmailAndPassword(auth, email.t
 export const criarConta = (email, senha) => createUserWithEmailAndPassword(auth, email.trim(), senha);
 export const recuperarSenha = (email) => sendPasswordResetEmail(auth, email.trim());
 export const sair = () => signOut(auth);
+
+/* Login com Google (popup). O resolver é passado aqui, e não no initializeAuth,
+   para não atrasar o arranque do app. */
+export function entrarComGoogle() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  return signInWithPopup(auth, provider, browserPopupRedirectResolver);
+}
 export { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch, onAuthStateChanged };

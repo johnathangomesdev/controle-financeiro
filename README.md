@@ -69,7 +69,7 @@ Os registos da versão antiga (só com `data`, `tipo`, `descricao` e `valor`) co
 
 ## 🔒 Segurança
 
-O app exige **login com email e palavra-passe** (Firebase Authentication). Mas quem protege os dados de verdade são as **regras do Firestore** em [`firestore.rules`](firestore.rules), porque a config do Firebase é pública: só a conta dona (pelo seu UID) pode ler ou escrever.
+O app exige login com **email e palavra-passe** ou **Google** (Firebase Authentication). O provedor Google foi ativado com o email de suporte fora deste repositório, para o email não ficar público. Por isso, o `firebase.json` daqui só declara o email/palavra-passe. Mas quem protege os dados de verdade são as **regras do Firestore** em [`firestore.rules`](firestore.rules), porque a config do Firebase é pública: só a conta dona (pelo seu UID) pode ler ou escrever.
 
 A configuração do Firebase está em [`firebase.json`](firebase.json). Para publicar alterações:
 
