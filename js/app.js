@@ -1,10 +1,10 @@
 import {
   db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
-  onAuthStateChanged, entrar, criarConta, recuperarSenha, entrarComGoogle, sair
-} from "./firebase.js?v=2.11.0";
-import * as U from "./utils.js?v=2.11.0";
-import { APP_VERSION } from "./version.js?v=2.11.0";
-import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.11.0";
+  onAuthStateChanged, entrar, criarConta, recuperarSenha, entrarComGoogle, sair, temSenha, definirSenha
+} from "./firebase.js?v=2.11.1";
+import * as U from "./utils.js?v=2.11.1";
+import { APP_VERSION } from "./version.js?v=2.11.1";
+import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.11.1";
 
 /* ================= ESTADO ================= */
 
@@ -85,7 +85,10 @@ const ERROS_AUTH = {
   "auth/email-already-in-use": "Já existe uma conta com este email. Use “Entrar” ou “Esqueci a palavra-passe”.",
   "auth/weak-password": "Palavra-passe fraca: use pelo menos 6 caracteres.",
   "auth/operation-not-allowed": "O login por email/palavra-passe não está ativado no Firebase.",
-  "auth/network-request-failed": "Sem ligação à internet."
+  "auth/network-request-failed": "Sem ligação à internet.",
+  "auth/credential-already-in-use": "Já existe outra conta com este email e palavra-passe.",
+  "auth/provider-already-linked": "Esta conta já tem palavra-passe.",
+  "auth/requires-recent-login": "Por segurança, termine a sessão e entre de novo antes de continuar."
 };
 const erroAuth = (err) => ERROS_AUTH[err.code] || `Não foi possível continuar: ${err.message}`;
 
@@ -107,8 +110,15 @@ loginForm.addEventListener("submit", async (e) => {
   }
 });
 
+// App instalado no ecrã principal do iPhone/iPad: a Apple não deixa o popup do Google devolver o login.
+const iosInstalado = () => navigator.standalone === true ||
+  (/iPhone|iPad|iPod/.test(navigator.userAgent) && matchMedia("(display-mode: standalone)").matches);
+const MSG_IOS = "No app instalado no iPhone, a Apple não deixa abrir o login do Google. Entre com o seu email e palavra-passe. " +
+  "Se ainda não tem palavra-passe, entre com o Google no Safari ou no computador e defina-a em Ajustes → Conta.";
+
 $("#btnGoogle").onclick = async () => {
   const b = $("#btnGoogle");
+  if (iosInstalado()) return mostrarLogin(MSG_IOS);
   b.disabled = true;
   try {
     await entrarComGoogle();
@@ -597,8 +607,36 @@ function renderAjustes() {
     <section class="card">
       <div class="card-head"><h3>Conta</h3></div>
       <p class="hint">Sessão iniciada como <b data-user>${U.esc(auth.currentUser?.email || "")}</b>. O acesso aos dados é controlado pelas regras do Firestore: só a conta autorizada consegue ler ou alterar.</p>
-      <button class="ghost" data-sair>Terminar sessão</button>
+      <h4 class="sub">${temSenha() ? "Alterar palavra-passe" : "Palavra-passe para o iPhone"}</h4>
+      <p class="hint">${temSenha()
+        ? `Já pode entrar com <b>${U.esc(auth.currentUser?.email || "")}</b> e a sua palavra-passe, além do Google.`
+        : `No app instalado no ecrã principal do iPhone o login do Google não funciona (limitação da Apple). Defina aqui uma palavra-passe para a <b>mesma conta</b> e entre lá com email + palavra-passe. Os dados continuam os mesmos.`}</p>
+      <div class="row senha-row">
+        <input id="novaSenha" type="password" autocomplete="new-password" placeholder="Nova palavra-passe (mín. 6)">
+        <input id="novaSenha2" type="password" autocomplete="new-password" placeholder="Repetir">
+        <button id="btnSenha">${temSenha() ? "Alterar" : "Definir palavra-passe"}</button>
+      </div>
+      <div class="row" style="margin-top:.8rem"><button class="ghost" data-sair>Terminar sessão</button></div>
     </section>`;
+
+  $("#btnSenha").onclick = async () => {
+    const s1 = $("#novaSenha").value, s2 = $("#novaSenha2").value;
+    if (s1.length < 6) return toast("Use pelo menos 6 caracteres", true);
+    if (s1 !== s2) return toast("As palavras-passe não coincidem", true);
+    const b = $("#btnSenha");
+    b.disabled = true;
+    try {
+      await definirSenha(s1);
+      toast("Palavra-passe guardada. Já pode entrar com email + palavra-passe.");
+      render();
+    } catch (err) {
+      if (err.code === "auth/requires-recent-login")
+        toast("Por segurança, termine a sessão, entre de novo com o Google e repita.", true);
+      else toast(erroAuth(err), true);
+    } finally {
+      b.disabled = false;
+    }
+  };
 
   $("#salvarInicio").onclick = () => {
     const n = parseInt($("#inicioMes").value, 10);

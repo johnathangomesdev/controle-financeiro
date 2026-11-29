@@ -347,6 +347,10 @@ dialog h2 { margin: 0 0 1rem; font-size: 1.2rem; }
   .dlg-actions button { flex: 1; min-height: 48px; }
 }
 
+h4.sub { margin: 1.1rem 0 .2rem; font-size: .92rem; }
+.senha-row input { flex: 1 1 180px; width: auto; }
+.senha-row button { flex: 0 0 auto; }
+
 /* ---------- Adição rápida ---------- */
 
 dialog.quick { padding: .6rem 1rem 0; width: min(460px, 100%); }

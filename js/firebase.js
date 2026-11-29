@@ -6,6 +6,7 @@ import {
   initializeAuth, browserLocalPersistence, browserSessionPersistence,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail,
   GoogleAuthProvider, signInWithPopup, browserPopupRedirectResolver,
+  EmailAuthProvider, linkWithCredential, updatePassword,
   signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
 
@@ -40,5 +41,15 @@ export function entrarComGoogle() {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
   return signInWithPopup(auth, provider, browserPopupRedirectResolver);
+}
+/* Palavra-passe na MESMA conta (mesmo UID) — permite entrar onde o popup do Google não funciona,
+   como o app instalado no ecrã principal do iPhone. */
+export const temSenha = () => !!auth.currentUser?.providerData.some((p) => p.providerId === "password");
+export async function definirSenha(senha) {
+  const u = auth.currentUser;
+  if (!u || !u.email) throw Object.assign(new Error("Sem sessão iniciada"), { code: "auth/no-current-user" });
+  if (temSenha()) return updatePassword(u, senha);
+  await linkWithCredential(u, EmailAuthProvider.credential(u.email, senha));
+  await u.reload();
 }
 export { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch, onAuthStateChanged };
