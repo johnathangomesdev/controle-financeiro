@@ -1,0 +1,567 @@
+import { db, COL, collection, updateDoc, deleteDoc, doc, onSnapshot, writeBatch } from "./firebase.js";
+import * as U from "./utils.js";
+
+/* ================= ESTADO ================= */
+
+const VIEWS = ["dashboard", "mov", "projecao", "ajustes"];
+const today = U.todayISO();
+
+const state = {
+  items: [],
+  loaded: false,
+  view: VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "dashboard",
+  month: today.slice(0, 7),
+  sort: { key: "data", asc: false },
+  f: { periodo: "mes", q: "", tipo: "", categoria: "", conta: "", status: "" },
+  editing: null
+};
+
+const charts = {};
+const $ = (s, el = document) => el.querySelector(s);
+const view = $("#view");
+
+const CONTAS_KEY = "cf.contas";
+const getContas = () => {
+  try {
+    const c = JSON.parse(localStorage.getItem(CONTAS_KEY));
+    if (Array.isArray(c) && c.length) return c;
+  } catch {}
+  return ["Wise", "ActivoBank", "Crypto.com"];
+};
+const allContas = () => [...new Set([...getContas(), ...state.items.flatMap((i) => [i.conta, i.contaDestino]).filter(Boolean)])];
+const allCategorias = () => [...new Set([...U.CATEGORIAS, ...state.items.map((i) => i.categoria)])].filter((c) => c !== "Transferência").sort((a, b) => a.localeCompare(b, "pt"));
+
+/* ================= DADOS ================= */
+
+onSnapshot(
+  collection(db, COL),
+  (snap) => {
+    state.items = snap.docs.map((d) => U.normalize(d.id, d.data()));
+    state.loaded = true;
+    render();
+  },
+  (err) => {
+    view.innerHTML = `<div class="card error"><h3>Não foi possível ligar ao Firebase</h3><p>${U.esc(err.message)}</p></div>`;
+  }
+);
+
+const ref = (id) => doc(db, COL, id);
+
+async function marcarPago(id) {
+  const it = state.items.find((i) => i.id === id);
+  if (!it) return;
+  await updateDoc(ref(id), { status: "pago", descricao: it.descricao, categoria: it.categoria });
+  toast(`“${it.descricao}” marcado como pago`);
+}
+
+async function apagar(id) {
+  const it = state.items.find((i) => i.id === id);
+  if (!it || !confirm(`Apagar “${it.descricao}” (${U.money(it.valor)} em ${U.fmtDate(it.data)})?`)) return;
+  await deleteDoc(ref(id));
+  toast("Movimentação apagada");
+}
+
+/* ================= RENDER ================= */
+
+function render() {
+  document.querySelectorAll("[data-view]").forEach((a) => a.classList.toggle("active", a.dataset.view === state.view));
+  const showMonth = state.view === "dashboard" || (state.view === "mov" && state.f.periodo === "mes");
+  $("#monthNav").hidden = !showMonth;
+  $("#monthLabel").textContent = U.monthLabel(state.month);
+  $("#pageTitle").textContent = { dashboard: "Resumo", mov: "Movimentações", projecao: "Projeção", ajustes: "Ajustes" }[state.view];
+
+  if (!state.loaded) {
+    view.innerHTML = `<div class="loading">A carregar…</div>`;
+    return;
+  }
+  Object.values(charts).forEach((c) => c.destroy());
+  for (const k in charts) delete charts[k];
+
+  ({ dashboard: renderDashboard, mov: renderMov, projecao: renderProjecao, ajustes: renderAjustes })[state.view]();
+}
+
+/* ---------- Dashboard ---------- */
+
+function renderDashboard() {
+  const ym = state.month;
+  const its = state.items.filter((i) => i.data.startsWith(ym));
+  const rec = U.sumBy(its, "receita"), recPrev = U.sumBy(its, "receita", "previsto");
+  const desp = U.sumBy(its, "despesa"), despPrev = U.sumBy(its, "despesa", "previsto");
+  const resultado = rec - desp;
+  const acumulado = state.items.filter((i) => i.data <= U.monthEnd(ym)).reduce((a, i) => a + U.sign(i), 0);
+  const real = state.items.filter((i) => i.status === "pago" && i.data <= today).reduce((a, i) => a + U.sign(i), 0);
+
+  const pendentes = state.items
+    .filter((i) => i.status === "previsto" && (i.data.startsWith(ym) || i.data < today))
+    .sort((a, b) => a.data.localeCompare(b.data));
+
+  const porCat = new Map();
+  its.filter((i) => i.tipo === "despesa").forEach((i) => porCat.set(i.categoria, (porCat.get(i.categoria) || 0) + i.valor));
+  const cats = [...porCat.entries()].sort((a, b) => b[1] - a[1]);
+
+  const saldos = [...U.accountBalances(state.items, today).entries()].sort((a, b) => (a[0] === "Sem conta") - (b[0] === "Sem conta") || b[1] - a[1]);
+  const maiores = its.filter((i) => i.tipo === "despesa").sort((a, b) => b.valor - a.valor).slice(0, 5);
+
+  view.innerHTML = `
+    <section class="kpis">
+      ${kpi("Receitas", rec, "pos", recPrev ? `${U.money(recPrev)} ainda previsto` : "tudo recebido")}
+      ${kpi("Despesas", desp, "neg", despPrev ? `${U.money(despPrev)} ainda a pagar` : "tudo pago")}
+      ${kpi("Resultado do mês", resultado, resultado >= 0 ? "pos" : "neg", resultado >= 0 ? "folga do mês" : "mês no vermelho")}
+      ${kpi("Saldo acumulado", acumulado, acumulado >= 0 ? "" : "neg", `no fim de ${U.monthLabel(ym)} · real hoje ${U.money(real)}`)}
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <div class="card-head"><h3>Despesas por categoria</h3><span class="muted">${U.money(desp)}</span></div>
+        ${cats.length ? `
+          <div class="cat-wrap">
+            <div class="chart-sm"><canvas id="cCat"></canvas></div>
+            <ul class="legend">${cats.map(([c, v], k) => `
+              <li><span class="dot" style="background:${color(k)}"></span><span class="grow">${U.esc(c)}</span>
+              <b>${U.money(v)}</b><span class="muted pct">${Math.round((v / desp) * 100)}%</span></li>`).join("")}
+            </ul>
+          </div>` : empty("Sem despesas neste mês.")}
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Pendentes</h3><span class="muted">${pendentes.length} item(ns)</span></div>
+        ${pendentes.length ? `<ul class="list">${pendentes.map((i) => `
+          <li class="${i.data < today ? "late" : ""}">
+            <div class="grow"><div>${U.esc(i.descricao)}</div>
+              <small class="muted">${U.fmtDate(i.data)} · ${U.esc(i.categoria)}${i.data < today ? " · <b class='neg'>atrasado</b>" : ""}</small></div>
+            <b class="${i.tipo === "receita" ? "pos" : "neg"}">${i.tipo === "receita" ? "+" : "−"}${U.money(i.valor)}</b>
+            <button class="icon ok" data-act="pago" data-id="${i.id}" title="Marcar como ${i.tipo === "receita" ? "recebido" : "pago"}">✓</button>
+          </li>`).join("")}</ul>` : empty("Nada pendente. 🎉")}
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h3>Últimos 12 meses</h3><span class="muted">receitas × despesas e saldo acumulado</span></div>
+      <div class="chart-lg"><canvas id="cMeses"></canvas></div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <div class="card-head"><h3>Saldos por conta</h3><span class="muted">movimentos pagos até hoje</span></div>
+        <ul class="list">${saldos.map(([c, v]) => `
+          <li><span class="grow">${U.esc(c)}</span><b class="${v < 0 ? "neg" : ""}">${U.money(v)}</b></li>`).join("")}</ul>
+        ${saldos.some(([c]) => c === "Sem conta") ? `<p class="hint">“Sem conta” junta os lançamentos sem conta definida. Edite-os para escolher a conta.</p>` : ""}
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Maiores despesas do mês</h3></div>
+        ${maiores.length ? `<ul class="list">${maiores.map((i) => `
+          <li><div class="grow"><div>${U.esc(i.descricao)}</div><small class="muted">${U.fmtDate(i.data)} · ${U.esc(i.categoria)}</small></div>
+          <b>${U.money(i.valor)}</b></li>`).join("")}</ul>` : empty("Sem despesas neste mês.")}
+      </div>
+    </section>`;
+
+  if (cats.length) {
+    charts.cat = new Chart($("#cCat"), {
+      type: "doughnut",
+      data: { labels: cats.map((c) => c[0]), datasets: [{ data: cats.map((c) => c[1]), backgroundColor: cats.map((_, k) => color(k)), borderWidth: 0 }] },
+      options: { cutout: "68%", plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => ` ${c.label}: ${U.money(c.raw)}` } } } }
+    });
+  }
+
+  const meses = Array.from({ length: 12 }, (_, k) => U.shiftMonth(ym, k - 11));
+  const r = meses.map((m) => U.sumBy(state.items.filter((i) => i.data.startsWith(m)), "receita"));
+  const d = meses.map((m) => U.sumBy(state.items.filter((i) => i.data.startsWith(m)), "despesa"));
+  const s = meses.map((m) => state.items.filter((i) => i.data <= U.monthEnd(m)).reduce((a, i) => a + U.sign(i), 0));
+  charts.meses = new Chart($("#cMeses"), {
+    data: {
+      labels: meses.map((m) => U.monthLabel(m, true)),
+      datasets: [
+        { type: "bar", label: "Receitas", data: r, backgroundColor: "#34d399", borderRadius: 4 },
+        { type: "bar", label: "Despesas", data: d, backgroundColor: "#f87171", borderRadius: 4 },
+        { type: "line", label: "Saldo acumulado", data: s, borderColor: "#60a5fa", backgroundColor: "#60a5fa", tension: 0.3, pointRadius: 2 }
+      ]
+    },
+    options: {
+      maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      scales: { y: { ticks: { callback: (v) => U.money(v).replace(",00", "") } } },
+      plugins: { tooltip: { callbacks: { label: (c) => ` ${c.dataset.label}: ${U.money(c.raw)}` } } }
+    }
+  });
+}
+
+const kpi = (label, v, cls, sub) => `
+  <div class="card kpi"><span class="muted">${label}</span><strong class="${cls}">${U.money(v)}</strong><small class="muted">${sub}</small></div>`;
+const empty = (t) => `<p class="empty">${t}</p>`;
+const PALETTE = ["#60a5fa", "#f87171", "#fbbf24", "#34d399", "#a78bfa", "#f472b6", "#22d3ee", "#fb923c", "#a3e635", "#e879f9", "#94a3b8", "#2dd4bf"];
+const color = (k) => PALETTE[k % PALETTE.length];
+
+/* ---------- Movimentações ---------- */
+
+function renderMov() {
+  const f = state.f;
+  const opt = (arr, sel) => arr.map((v) => `<option value="${U.esc(v)}" ${v === sel ? "selected" : ""}>${U.esc(v)}</option>`).join("");
+  view.innerHTML = `
+    <section class="card filters">
+      <select id="fPeriodo">
+        <option value="mes" ${f.periodo === "mes" ? "selected" : ""}>Mês selecionado</option>
+        <option value="ano" ${f.periodo === "ano" ? "selected" : ""}>Ano ${state.month.slice(0, 4)}</option>
+        <option value="todos" ${f.periodo === "todos" ? "selected" : ""}>Todo o período</option>
+      </select>
+      <input id="fQ" type="search" placeholder="Pesquisar descrição…" value="${U.esc(f.q)}">
+      <select id="fTipo"><option value="">Todos os tipos</option>
+        ${opt(["receita", "despesa", "transferencia"], f.tipo).replace(">transferencia<", ">transferência<")}</select>
+      <select id="fCategoria"><option value="">Todas as categorias</option>${opt([...allCategorias(), "Transferência"], f.categoria)}</select>
+      <select id="fConta"><option value="">Todas as contas</option>${opt([...allContas(), "Sem conta"], f.conta)}</select>
+      <select id="fStatus"><option value="">Pago e previsto</option>${opt(["pago", "previsto"], f.status)}</select>
+      <button class="ghost" id="fLimpar">Limpar</button>
+      <button class="ghost" id="fCsv" title="Exportar a lista filtrada para Excel">⬇ CSV</button>
+    </section>
+    <section id="movBody"></section>`;
+
+  const bind = (id, key) => $(id).addEventListener("input", (e) => {
+    state.f[key] = e.target.value;
+    if (key === "periodo") return render();
+    renderMovBody();
+  });
+  bind("#fPeriodo", "periodo"); bind("#fQ", "q"); bind("#fTipo", "tipo");
+  bind("#fCategoria", "categoria"); bind("#fConta", "conta"); bind("#fStatus", "status");
+  $("#fLimpar").onclick = () => { state.f = { periodo: state.f.periodo, q: "", tipo: "", categoria: "", conta: "", status: "" }; render(); };
+  $("#fCsv").onclick = () => U.download(`movimentacoes-${today}.csv`, U.toCSV(filtered()), "text/csv;charset=utf-8");
+  renderMovBody();
+}
+
+function filtered() {
+  const f = state.f;
+  const q = f.q.trim().toLowerCase();
+  const list = state.items.filter((i) =>
+    (f.periodo === "todos" || i.data.startsWith(f.periodo === "mes" ? state.month : state.month.slice(0, 4))) &&
+    (!q || i.descricao.toLowerCase().includes(q) || i.categoria.toLowerCase().includes(q)) &&
+    (!f.tipo || i.tipo === f.tipo) &&
+    (!f.categoria || i.categoria === f.categoria) &&
+    (!f.conta || (f.conta === "Sem conta" ? !i.conta : i.conta === f.conta || i.contaDestino === f.conta)) &&
+    (!f.status || i.status === f.status));
+  const { key, asc } = state.sort;
+  const dir = asc ? 1 : -1;
+  return list.sort((a, b) => {
+    const x = key === "valor" ? U.sign(a) - U.sign(b) : String(a[key]).localeCompare(String(b[key]), "pt");
+    return (x || b.createdAt - a.createdAt) * dir;
+  });
+}
+
+function renderMovBody() {
+  const list = filtered();
+  const rec = U.sumBy(list, "receita"), desp = U.sumBy(list, "despesa");
+  const th = (key, label, cls = "") =>
+    `<th class="sortable ${cls}" data-sort="${key}">${label}${state.sort.key === key ? (state.sort.asc ? " ▲" : " ▼") : ""}</th>`;
+
+  $("#movBody").innerHTML = `
+    <div class="totals">
+      <span>${list.length} movimentações</span>
+      <span class="pos">+${U.money(rec)}</span>
+      <span class="neg">−${U.money(desp)}</span>
+      <span>= <b class="${rec - desp >= 0 ? "pos" : "neg"}">${U.money(rec - desp)}</b></span>
+    </div>
+    <div class="card table-card">
+      ${list.length ? `<table class="table">
+        <thead><tr>${th("data", "Data")}${th("descricao", "Descrição")}${th("categoria", "Categoria")}${th("conta", "Conta")}${th("status", "Estado")}${th("valor", "Valor", "num")}<th></th></tr></thead>
+        <tbody>${list.map(row).join("")}</tbody>
+      </table>` : empty("Nenhuma movimentação com estes filtros.")}
+    </div>`;
+}
+
+function row(i) {
+  const sinal = i.tipo === "receita" ? "+" : i.tipo === "despesa" ? "−" : "⇄ ";
+  const cls = i.tipo === "receita" ? "pos" : i.tipo === "despesa" ? "neg" : "muted";
+  const conta = i.tipo === "transferencia" ? `${U.esc(i.conta || "?")} → ${U.esc(i.contaDestino || "?")}` : U.esc(i.conta) || `<span class="muted">—</span>`;
+  return `<tr class="${i.status === "previsto" ? "is-prev" : ""}">
+    <td data-l="Data">${U.fmtDate(i.data)}</td>
+    <td data-l="Descrição" class="desc">${U.esc(i.descricao)}</td>
+    <td data-l="Categoria"><span class="chip">${U.esc(i.categoria)}</span></td>
+    <td data-l="Conta">${conta}</td>
+    <td data-l="Estado"><span class="badge ${i.status}">${i.status === "pago" ? (i.tipo === "receita" ? "recebido" : "pago") : "previsto"}</span></td>
+    <td data-l="Valor" class="num ${cls}"><b>${sinal}${U.money(i.valor)}</b></td>
+    <td class="actions">
+      ${i.status === "previsto" ? `<button class="icon ok" data-act="pago" data-id="${i.id}" title="Marcar como pago">✓</button>` : ""}
+      <button class="icon" data-act="edit" data-id="${i.id}" title="Editar">✎</button>
+      <button class="icon danger" data-act="del" data-id="${i.id}" title="Apagar">🗑</button>
+    </td>
+  </tr>`;
+}
+
+/* ---------- Projeção ---------- */
+
+function renderProjecao() {
+  const base = today.slice(0, 7);
+  const meses = Array.from({ length: 6 }, (_, k) => U.shiftMonth(base, k));
+  const linhas = meses.map((m) => {
+    const its = state.items.filter((i) => i.data.startsWith(m));
+    const rec = U.sumBy(its, "receita"), desp = U.sumBy(its, "despesa");
+    const saldo = state.items.filter((i) => i.data <= U.monthEnd(m)).reduce((a, i) => a + U.sign(i), 0);
+    return { m, rec, desp, saldo, n: its.filter((i) => i.status === "previsto").length };
+  });
+
+  // média das despesas pagas nos últimos 3 meses que tiveram despesas
+  const comDados = [...new Set(state.items.filter((i) => i.tipo === "despesa" && i.status === "pago" && i.data.slice(0, 7) < base).map((i) => i.data.slice(0, 7)))]
+    .sort().slice(-3);
+  const media = new Map();
+  state.items.filter((i) => i.tipo === "despesa" && i.status === "pago" && comDados.includes(i.data.slice(0, 7)))
+    .forEach((i) => media.set(i.categoria, (media.get(i.categoria) || 0) + i.valor / comDados.length));
+  const medias = [...media.entries()].sort((a, b) => b[1] - a[1]);
+  const totalMedia = medias.reduce((a, [, v]) => a + v, 0);
+
+  const proximos = state.items.filter((i) => i.status === "previsto").sort((a, b) => a.data.localeCompare(b.data));
+
+  view.innerHTML = `
+    <section class="card">
+      <div class="card-head"><h3>Próximos 6 meses</h3><span class="muted">com base no que está lançado (pago + previsto)</span></div>
+      <div class="table-card"><table class="table proj">
+        <thead><tr><th>Mês</th><th class="num">Receitas</th><th class="num">Despesas</th><th class="num">Resultado</th><th class="num">Saldo no fim</th></tr></thead>
+        <tbody>${linhas.map((l) => `<tr>
+          <td data-l="Mês">${U.monthLabel(l.m)} ${l.n ? `<small class="muted">· ${l.n} previsto(s)</small>` : ""}</td>
+          <td data-l="Receitas" class="num pos">${U.money(l.rec)}</td>
+          <td data-l="Despesas" class="num neg">${U.money(l.desp)}</td>
+          <td data-l="Resultado" class="num ${l.rec - l.desp >= 0 ? "pos" : "neg"}"><b>${U.money(l.rec - l.desp)}</b></td>
+          <td data-l="Saldo no fim" class="num"><b>${U.money(l.saldo)}</b></td></tr>`).join("")}
+        </tbody></table></div>
+      <p class="hint">Meses sem lançamentos aparecem a zero. Use “Repetir por N meses” ao criar uma despesa fixa para ela entrar aqui como prevista.</p>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <div class="card-head"><h3>Custo médio mensal</h3><span class="muted">${comDados.map((m) => U.monthLabel(m, true)).join(", ") || "sem dados"}</span></div>
+        ${medias.length ? `<ul class="list">${medias.map(([c, v]) => `
+          <li><span class="grow">${U.esc(c)}</span><b>${U.money(v)}</b></li>`).join("")}
+          <li class="total"><span class="grow">Total</span><b>${U.money(totalMedia)}</b></li></ul>` : empty("Ainda sem histórico suficiente.")}
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Previstos lançados</h3><span class="muted">${proximos.length}</span></div>
+        ${proximos.length ? `<ul class="list">${proximos.map((i) => `
+          <li class="${i.data < today ? "late" : ""}"><div class="grow"><div>${U.esc(i.descricao)}</div><small class="muted">${U.fmtDate(i.data)} · ${U.esc(i.categoria)}</small></div>
+          <b class="${i.tipo === "receita" ? "pos" : "neg"}">${i.tipo === "receita" ? "+" : "−"}${U.money(i.valor)}</b>
+          <button class="icon ok" data-act="pago" data-id="${i.id}" title="Marcar como pago">✓</button></li>`).join("")}</ul>` : empty("Nenhum previsto lançado.")}
+      </div>
+    </section>`;
+}
+
+/* ---------- Ajustes ---------- */
+
+function renderAjustes() {
+  const corrigir = state.items.filter((i) => i.precisaCorrecao);
+  const dups = U.findDuplicates(state.items);
+  view.innerHTML = `
+    <section class="grid-2">
+      <div class="card">
+        <div class="card-head"><h3>Contas</h3></div>
+        <p class="hint">Contas que aparecem no formulário (uma por linha).</p>
+        <textarea id="contas" rows="5">${U.esc(getContas().join("\n"))}</textarea>
+        <button id="salvarContas">Guardar contas</button>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Cópia de segurança</h3></div>
+        <p class="hint">Descarregue todos os ${state.items.length} lançamentos.</p>
+        <div class="row">
+          <button class="ghost" id="bkJson">⬇ JSON (backup completo)</button>
+          <button class="ghost" id="bkCsv">⬇ CSV (Excel)</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h3>Corrigir textos</h3><span class="muted">${corrigir.length}</span></div>
+      ${corrigir.length ? `
+        <p class="hint">Lançamentos com acentos corrompidos (ex.: “TransferÃªncia”) ou com “(previsto)” escrito na descrição. O app já os mostra corrigidos; este botão grava a correção no banco.</p>
+        <ul class="list">${corrigir.slice(0, 30).map((i) => `<li><span class="grow">${U.esc(i.descricao)}</span><small class="muted">${U.fmtDate(i.data)}</small></li>`).join("")}</ul>
+        <button id="fixTxt">Corrigir ${corrigir.length} lançamento(s)</button>` : empty("Tudo certo. ✔")}
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h3>Possíveis duplicados</h3><span class="muted">${dups.length} grupo(s)</span></div>
+      ${dups.length ? `<p class="hint">Mesma data, descrição e valor (diferença ≤ 0,05 €). Apague o que estiver a mais.</p>
+        ${dups.map((g) => `<ul class="list dup">${g.map((i) => `
+          <li><div class="grow"><div>${U.esc(i.descricao)}</div><small class="muted">${U.fmtDate(i.data)} · ${U.esc(i.categoria)}</small></div>
+          <b>${U.money(i.valor)}</b><button class="icon danger" data-act="del" data-id="${i.id}" title="Apagar">🗑</button></li>`).join("")}</ul>`).join("")}`
+        : empty("Nenhum duplicado encontrado. ✔")}
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h3>Segurança</h3></div>
+      <p class="hint">O banco não tem login: qualquer pessoa com o endereço do app consegue ler e alterar os dados. Veja o README do repositório para ativar login com Google e as regras do Firestore.</p>
+    </section>`;
+
+  $("#salvarContas").onclick = () => {
+    const c = $("#contas").value.split("\n").map((s) => s.trim()).filter(Boolean);
+    localStorage.setItem(CONTAS_KEY, JSON.stringify(c));
+    toast("Contas guardadas");
+  };
+  $("#bkJson").onclick = () => U.download(`backup-financeiro-${today}.json`, JSON.stringify(state.items, null, 2), "application/json");
+  $("#bkCsv").onclick = () => U.download(`movimentacoes-${today}.csv`, U.toCSV(state.items), "text/csv;charset=utf-8");
+  const fix = $("#fixTxt");
+  if (fix) fix.onclick = async () => {
+    if (!confirm(`Gravar a correção em ${corrigir.length} lançamento(s)?`)) return;
+    fix.disabled = true;
+    for (let k = 0; k < corrigir.length; k += 400) {
+      const b = writeBatch(db);
+      corrigir.slice(k, k + 400).forEach((i) => b.update(ref(i.id), { descricao: i.descricao, status: i.status }));
+      await b.commit();
+    }
+    toast("Textos corrigidos");
+  };
+}
+
+/* ================= FORMULÁRIO ================= */
+
+const dlg = $("#dlg");
+const form = $("#form");
+
+function openForm(item = null, preset = {}) {
+  state.editing = item;
+  const v = item || { tipo: "despesa", data: today, descricao: "", valor: "", categoria: "", conta: "", contaDestino: "", status: "pago", ...preset };
+  $("#dlgTitle").textContent = item ? "Editar movimentação" : "Nova movimentação";
+  form.tipo.value = v.tipo;
+  form.data.value = v.data;
+  form.descricao.value = v.descricao;
+  form.valor.value = v.valor === "" ? "" : Number(v.valor).toFixed(2);
+  form.categoria.value = v.categoria;
+  form.status.value = v.status;
+  form.repetir.value = 1;
+  $("#repetirWrap").hidden = !!item;
+  $("#dlDesc").innerHTML = [...new Set(state.items.map((i) => i.descricao))].sort().map((d) => `<option value="${U.esc(d)}">`).join("");
+  $("#dlCat").innerHTML = allCategorias().map((c) => `<option value="${U.esc(c)}">`).join("");
+  const contas = allContas();
+  const opts = `<option value="">— sem conta —</option>` + contas.map((c) => `<option>${U.esc(c)}</option>`).join("");
+  form.conta.innerHTML = opts;
+  form.contaDestino.innerHTML = opts;
+  form.conta.value = v.conta;
+  form.contaDestino.value = v.contaDestino;
+  syncTipo();
+  dlg.showModal();
+  setTimeout(() => (item ? form.valor : form.descricao).focus(), 30);
+}
+
+function syncTipo() {
+  const t = form.tipo.value;
+  $("#destinoWrap").hidden = t !== "transferencia";
+  $("#catWrap").hidden = t === "transferencia";
+  $("#contaLabel").textContent = t === "transferencia" ? "De (conta)" : "Conta";
+  form.querySelectorAll(".seg button").forEach((b) => b.classList.toggle("active", b.dataset.tipo === t));
+  $("#statusPago").textContent = t === "receita" ? "Recebido" : "Pago";
+}
+
+form.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => { form.tipo.value = b.dataset.tipo; syncTipo(); }));
+
+form.descricao.addEventListener("change", () => {
+  if (state.editing) return;
+  const last = [...state.items].filter((i) => i.descricao === form.descricao.value).sort((a, b) => b.createdAt - a.createdAt)[0];
+  if (last) {
+    if (!form.categoria.value) form.categoria.value = last.categoria;
+    if (!form.conta.value && last.conta) form.conta.value = last.conta;
+  }
+});
+form.data.addEventListener("change", () => {
+  if (!state.editing) form.status.value = form.data.value > today ? "previsto" : "pago";
+});
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const valor = Math.round(parseFloat(String(form.valor.value).replace(",", ".")) * 100) / 100;
+  if (!(valor > 0)) return toast("Indique um valor maior que zero", true);
+  const tipo = form.tipo.value;
+  const descricao = form.descricao.value.trim() || (tipo === "transferencia" ? "Transferência" : "Outros");
+  const payload = {
+    tipo,
+    descricao,
+    valor,
+    categoria: tipo === "transferencia" ? "Transferência" : (form.categoria.value.trim() || U.inferCategoria(descricao, tipo)),
+    conta: form.conta.value,
+    contaDestino: tipo === "transferencia" ? form.contaDestino.value : "",
+    status: form.status.value
+  };
+  if (tipo === "transferencia" && payload.conta && payload.conta === payload.contaDestino) return toast("As contas de origem e destino são iguais", true);
+
+  const btn = $("#btnSalvar");
+  btn.disabled = true;
+  try {
+    if (state.editing) {
+      await updateDoc(ref(state.editing.id), { ...payload, data: form.data.value });
+      toast("Alterações guardadas");
+    } else {
+      const n = Math.min(Math.max(parseInt(form.repetir.value, 10) || 1, 1), 36);
+      const batch = writeBatch(db);
+      const now = Date.now();
+      for (let k = 0; k < n; k++) {
+        const data = U.addMonths(form.data.value, k);
+        batch.set(doc(collection(db, COL)), {
+          ...payload, data,
+          status: k === 0 ? payload.status : data > today ? "previsto" : payload.status,
+          createdAt: now + k
+        });
+      }
+      await batch.commit();
+      toast(n > 1 ? `${n} lançamentos criados` : "Movimentação criada");
+    }
+    dlg.close();
+  } catch (err) {
+    toast("Erro ao guardar: " + err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("#btnCancelar").onclick = () => dlg.close();
+
+/* ================= EVENTOS GLOBAIS ================= */
+
+document.addEventListener("click", (e) => {
+  const v = e.target.closest("[data-view]");
+  if (v) { e.preventDefault(); location.hash = v.dataset.view; return; }
+
+  const s = e.target.closest("[data-sort]");
+  if (s) {
+    const k = s.dataset.sort;
+    state.sort = { key: k, asc: state.sort.key === k ? !state.sort.asc : k !== "data" && k !== "valor" };
+    return renderMovBody();
+  }
+
+  const a = e.target.closest("[data-act]");
+  if (!a) return;
+  const id = a.dataset.id;
+  if (a.dataset.act === "pago") marcarPago(id);
+  if (a.dataset.act === "del") apagar(id);
+  if (a.dataset.act === "edit") openForm(state.items.find((i) => i.id === id));
+});
+
+window.addEventListener("hashchange", () => {
+  const h = location.hash.slice(1);
+  state.view = VIEWS.includes(h) ? h : "dashboard";
+  render();
+  window.scrollTo(0, 0);
+});
+
+$("#prevMonth").onclick = () => { state.month = U.shiftMonth(state.month, -1); render(); };
+$("#nextMonth").onclick = () => { state.month = U.shiftMonth(state.month, 1); render(); };
+$("#thisMonth").onclick = () => { state.month = today.slice(0, 7); render(); };
+document.querySelectorAll(".btn-nova").forEach((b) => (b.onclick = () => openForm()));
+
+document.addEventListener("keydown", (e) => {
+  if (dlg.open || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  if (e.key === "n") openForm();
+  if (e.key === "ArrowLeft") $("#prevMonth").click();
+  if (e.key === "ArrowRight") $("#nextMonth").click();
+});
+
+/* ================= TOAST ================= */
+
+let toastTimer;
+function toast(msg, err = false) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.className = "show" + (err ? " err" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.className = ""), 2800);
+}
+
+/* ================= CHART.JS ================= */
+
+if (window.Chart) {
+  Chart.defaults.color = "#94a3b8";
+  Chart.defaults.borderColor = "rgba(148,163,184,.12)";
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+}
+
+render();
