@@ -214,11 +214,10 @@ dialog h2 { margin: 0 0 1rem; font-size: 1.2rem; }
 #form label { display: flex; flex-direction: column; gap: .3rem; font-size: .82rem; color: var(--muted); flex: 1; }
 #form label[hidden] { display: none; }
 .field-row { display: flex; gap: .8rem; }
-.seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 4px; gap: 4px; }
+.seg { display: grid; grid-template-columns: repeat(2, 1fr); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 4px; gap: 4px; }
 .seg button { background: transparent; color: var(--muted); font-weight: 500; padding: .5rem; }
 .seg button.active[data-tipo="despesa"] { background: rgba(248, 113, 113, .18); color: var(--neg); }
 .seg button.active[data-tipo="receita"] { background: rgba(52, 211, 153, .18); color: var(--pos); }
-.seg button.active[data-tipo="transferencia"] { background: rgba(96, 165, 250, .18); color: var(--accent); }
 .parc-info { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: .7rem .8rem; }
 .parc-info[hidden] { display: none; }
 .parc-info .radios { display: flex; gap: 1rem; flex-wrap: wrap; }
@@ -353,7 +352,12 @@ h4.sub { margin: 1.1rem 0 .2rem; font-size: .92rem; }
 
 /* ---------- Adição rápida ---------- */
 
-dialog.quick { padding: .6rem 1rem 0; width: min(460px, 100%); }
+/* Altura fixa: a folha tem o mesmo tamanho em Gasto e Receita; só a grelha de categorias rola. */
+dialog.quick { padding: .6rem 1rem 0; width: min(460px, 100%); height: min(88dvh, 760px); max-height: 92dvh; overflow: hidden; }
+dialog.quick[open] { display: flex; flex-direction: column; }
+dialog.quick > * { flex: none; }
+dialog.quick .q-cats { flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; overscroll-behavior: contain; }
+dialog.quick .q-foot { margin-top: auto; }
 .q-handle { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto .8rem; }
 .q-tipo { margin-bottom: .9rem; }
 .q-tipo button { min-height: 44px; font-size: 1rem; }

@@ -1,10 +1,10 @@
 import {
   db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
   onAuthStateChanged, entrar, criarConta, recuperarSenha, entrarComGoogle, sair, temSenha, definirSenha
-} from "./firebase.js?v=2.11.1";
-import * as U from "./utils.js?v=2.11.1";
-import { APP_VERSION } from "./version.js?v=2.11.1";
-import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.11.1";
+} from "./firebase.js?v=2.11.2";
+import * as U from "./utils.js?v=2.11.2";
+import { APP_VERSION } from "./version.js?v=2.11.2";
+import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.11.2";
 
 /* ================= ESTADO ================= */
 
@@ -420,8 +420,9 @@ function renderMov() {
       </select>
       <button class="ghost" id="fToggle" aria-expanded="${!!state.filtrosAbertos}">Filtros${ativos ? ` (${ativos})` : ""} ${state.filtrosAbertos ? "▴" : "▾"}</button>
       <select id="fTipo" class="f-extra"><option value="">Todos os tipos</option>
-        ${opt(["receita", "despesa", "transferencia"], f.tipo).replace(">transferencia<", ">transferência<")}</select>
-      <select id="fCategoria" class="f-extra"><option value="">Todas as categorias</option>${opt([...allCategorias(), "Transferência"], f.categoria)}</select>
+        <option value="receita" ${f.tipo === "receita" ? "selected" : ""}>Receitas</option>
+        <option value="despesa" ${f.tipo === "despesa" ? "selected" : ""}>Gastos</option></select>
+      <select id="fCategoria" class="f-extra"><option value="">Todas as categorias</option>${opt(allCategorias(), f.categoria)}</select>
       <select id="fConta" class="f-extra"><option value="">Todas as contas</option>${opt([...allContas(), "Sem conta"], f.conta)}</select>
       <select id="fStatus" class="f-extra"><option value="">Pago e previsto</option>${opt(["pago", "previsto"], f.status)}</select>
       <button class="ghost f-extra" id="fLimpar">Limpar</button>
