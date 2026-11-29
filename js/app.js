@@ -1,10 +1,10 @@
 import {
   db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
   onAuthStateChanged, entrar, criarConta, recuperarSenha, entrarComGoogle, sair, temSenha, definirSenha
-} from "./firebase.js?v=2.12.0";
-import * as U from "./utils.js?v=2.12.0";
-import { APP_VERSION } from "./version.js?v=2.12.0";
-import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.12.0";
+} from "./firebase.js?v=2.12.1";
+import * as U from "./utils.js?v=2.12.1";
+import { APP_VERSION } from "./version.js?v=2.12.1";
+import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.12.1";
 
 /* ================= ESTADO ================= */
 
@@ -53,7 +53,8 @@ function emHoras(valor, ym) {
   if (!mostrarHoras()) return "";
   const { taxa } = taxaHora(ym);
   if (!taxa) return "";
-  return `<span class="hrs" title="Horas de trabalho · 1 h = ${U.money(taxa)}">⏱ ${fmtHoras(valor / taxa)}</span>`;
+  const icone = state.view === "dashboard" ? "" : "⏱ "; // no Resumo, sem ícone
+  return `<span class="hrs" title="Horas de trabalho · 1 h = ${U.money(taxa)}">${icone}${fmtHoras(valor / taxa)}</span>`;
 }
 const recalcCiclos = () => state.items.forEach((i) => (i.ciclo = cyc(i.data)));
 
@@ -336,7 +337,7 @@ function renderDashboard() {
   view.innerHTML = `
     <section class="kpis">
       ${kpi("Receitas", rec, "pos", (recPrev ? `${U.money(recPrev)} ainda previsto` : "tudo recebido") +
-        (mostrarHoras() && taxaHora(ym).taxa ? `<span class="hrs" title="Receita por hora de trabalho">⏱ 1 h = ${U.money(taxaHora(ym).taxa)}</span>` : ""))}
+        (mostrarHoras() && taxaHora(ym).taxa ? `<span class="hrs" title="Receita por hora de trabalho">1 h =${U.money(taxaHora(ym).taxa)}</span>` : ""))}
       ${kpi("Despesas", desp, "neg", (despPrev ? `${U.money(despPrev)} ainda a pagar` : "tudo pago") + emHoras(desp, ym))}
       ${kpi("Resultado do mês", resultado, resultado >= 0 ? "pos" : "neg", (resultado >= 0 ? "folga do mês" : "mês no vermelho") + emHoras(Math.abs(resultado), ym))}
       ${kpi("Saldo acumulado", acumulado, acumulado >= 0 ? "" : "neg", `no fim de ${U.monthLabel(ym)} · real hoje ${U.money(real)}`, "t-blue")}
