@@ -6,6 +6,7 @@ App web de finanças pessoais (EUR) em HTML/CSS/JS puro, com dados no **Firebase
 
 ## Funcionalidades
 
+- **Mês financeiro:** o mês começa no dia do salário (padrão: dia 25, ajustável em Ajustes). Assim o salário recebido no fim de novembro paga o mês de dezembro (25/11 – 24/12).
 - **Resumo do mês:** receitas, despesas, resultado e saldo acumulado, mostrando à parte o que ainda está previsto.
 - **Pendentes:** contas a pagar e receitas a receber, com destaque para as atrasadas e botão ✓ para marcar como pago.
 - **Despesas por categoria:** gráfico de rosca com valor e percentagem.

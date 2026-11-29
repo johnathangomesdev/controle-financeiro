@@ -35,7 +35,15 @@ export const addMonths = (iso, n) => {
   return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(Math.min(d, last))}`;
 };
 
-export const monthEnd = (ym) => `${ym}-31`; // comparação de strings: serve para qualquer mês
+/* Mês financeiro (ciclo): com início no dia 25, "2026-12" vai de 25/11 a 24/12.
+   Assim o salário recebido no fim de novembro conta para dezembro. */
+export const cycleOf = (iso, start) => {
+  const ym = iso.slice(0, 7);
+  return start > 1 && Number(iso.slice(8, 10)) >= start ? shiftMonth(ym, 1) : ym;
+};
+
+export const cycleRange = (ym, start) =>
+  start > 1 ? `${pad(start)}/${shiftMonth(ym, -1).slice(5)} – ${pad(start - 1)}/${ym.slice(5)}` : "";
 
 export const fmtDate = (iso) => {
   const [y, m, d] = iso.split("-");

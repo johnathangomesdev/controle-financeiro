@@ -78,7 +78,9 @@ main { padding: 1.4rem 2rem 3rem; min-width: 0; max-width: 1280px; width: 100%; 
 .topbar h1 { margin: 0; font-size: 1.5rem; }
 .month-nav { display: flex; align-items: center; gap: .4rem; }
 .month-nav[hidden] { display: none; }
-.month-label { background: var(--panel); color: var(--text); border: 1px solid var(--line); min-width: 170px; }
+.month-label { background: var(--panel); color: var(--text); border: 1px solid var(--line); min-width: 170px; display: flex; flex-direction: column; align-items: center; line-height: 1.2; padding: .4rem 1rem; }
+.month-label small { color: var(--muted); font-weight: 400; font-size: .72rem; }
+.month-label small:empty { display: none; }
 
 #view { display: flex; flex-direction: column; gap: 1rem; }
 

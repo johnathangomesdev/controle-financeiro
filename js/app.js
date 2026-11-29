@@ -6,11 +6,20 @@ import * as U from "./utils.js";
 const VIEWS = ["dashboard", "mov", "projecao", "ajustes"];
 const today = U.todayISO();
 
+// Dia em que começa o mês financeiro (dia do salário). 1 = mês de calendário normal.
+const START_KEY = "cf.inicioMes";
+const getStart = () => {
+  const n = parseInt(localStorage.getItem(START_KEY) ?? "25", 10);
+  return n >= 1 && n <= 28 ? n : 25;
+};
+const cyc = (iso) => U.cycleOf(iso, getStart());
+const recalcCiclos = () => state.items.forEach((i) => (i.ciclo = cyc(i.data)));
+
 const state = {
   items: [],
   loaded: false,
   view: VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "dashboard",
-  month: today.slice(0, 7),
+  month: cyc(today),
   sort: { key: "data", asc: false },
   f: { periodo: "mes", q: "", tipo: "", categoria: "", conta: "", status: "" },
   editing: null
@@ -37,6 +46,7 @@ onSnapshot(
   collection(db, COL),
   (snap) => {
     state.items = snap.docs.map((d) => U.normalize(d.id, d.data()));
+    recalcCiclos();
     state.loaded = true;
     render();
   },
@@ -68,6 +78,7 @@ function render() {
   const showMonth = state.view === "dashboard" || (state.view === "mov" && state.f.periodo === "mes");
   $("#monthNav").hidden = !showMonth;
   $("#monthLabel").textContent = U.monthLabel(state.month);
+  $("#monthRange").textContent = U.cycleRange(state.month, getStart());
   $("#pageTitle").textContent = { dashboard: "Resumo", mov: "Movimentações", projecao: "Projeção", ajustes: "Ajustes" }[state.view];
 
   if (!state.loaded) {
@@ -84,15 +95,15 @@ function render() {
 
 function renderDashboard() {
   const ym = state.month;
-  const its = state.items.filter((i) => i.data.startsWith(ym));
+  const its = state.items.filter((i) => i.ciclo === ym);
   const rec = U.sumBy(its, "receita"), recPrev = U.sumBy(its, "receita", "previsto");
   const desp = U.sumBy(its, "despesa"), despPrev = U.sumBy(its, "despesa", "previsto");
   const resultado = rec - desp;
-  const acumulado = state.items.filter((i) => i.data <= U.monthEnd(ym)).reduce((a, i) => a + U.sign(i), 0);
+  const acumulado = state.items.filter((i) => i.ciclo <= ym).reduce((a, i) => a + U.sign(i), 0);
   const real = state.items.filter((i) => i.status === "pago" && i.data <= today).reduce((a, i) => a + U.sign(i), 0);
 
   const pendentes = state.items
-    .filter((i) => i.status === "previsto" && (i.data.startsWith(ym) || i.data < today))
+    .filter((i) => i.status === "previsto" && (i.ciclo === ym || i.data < today))
     .sort((a, b) => a.data.localeCompare(b.data));
 
   const porCat = new Map();
@@ -164,9 +175,9 @@ function renderDashboard() {
   }
 
   const meses = Array.from({ length: 12 }, (_, k) => U.shiftMonth(ym, k - 11));
-  const r = meses.map((m) => U.sumBy(state.items.filter((i) => i.data.startsWith(m)), "receita"));
-  const d = meses.map((m) => U.sumBy(state.items.filter((i) => i.data.startsWith(m)), "despesa"));
-  const s = meses.map((m) => state.items.filter((i) => i.data <= U.monthEnd(m)).reduce((a, i) => a + U.sign(i), 0));
+  const r = meses.map((m) => U.sumBy(state.items.filter((i) => i.ciclo === m), "receita"));
+  const d = meses.map((m) => U.sumBy(state.items.filter((i) => i.ciclo === m), "despesa"));
+  const s = meses.map((m) => state.items.filter((i) => i.ciclo <= m).reduce((a, i) => a + U.sign(i), 0));
   charts.meses = new Chart($("#cMeses"), {
     data: {
       labels: meses.map((m) => U.monthLabel(m, true)),
@@ -230,7 +241,7 @@ function filtered() {
   const f = state.f;
   const q = f.q.trim().toLowerCase();
   const list = state.items.filter((i) =>
-    (f.periodo === "todos" || i.data.startsWith(f.periodo === "mes" ? state.month : state.month.slice(0, 4))) &&
+    (f.periodo === "todos" || i.ciclo.startsWith(f.periodo === "mes" ? state.month : state.month.slice(0, 4))) &&
     (!q || i.descricao.toLowerCase().includes(q) || i.categoria.toLowerCase().includes(q)) &&
     (!f.tipo || i.tipo === f.tipo) &&
     (!f.categoria || i.categoria === f.categoria) &&
@@ -287,20 +298,20 @@ function row(i) {
 /* ---------- Projeção ---------- */
 
 function renderProjecao() {
-  const base = today.slice(0, 7);
+  const base = cyc(today);
   const meses = Array.from({ length: 6 }, (_, k) => U.shiftMonth(base, k));
   const linhas = meses.map((m) => {
-    const its = state.items.filter((i) => i.data.startsWith(m));
+    const its = state.items.filter((i) => i.ciclo === m);
     const rec = U.sumBy(its, "receita"), desp = U.sumBy(its, "despesa");
-    const saldo = state.items.filter((i) => i.data <= U.monthEnd(m)).reduce((a, i) => a + U.sign(i), 0);
+    const saldo = state.items.filter((i) => i.ciclo <= m).reduce((a, i) => a + U.sign(i), 0);
     return { m, rec, desp, saldo, n: its.filter((i) => i.status === "previsto").length };
   });
 
   // média das despesas pagas nos últimos 3 meses que tiveram despesas
-  const comDados = [...new Set(state.items.filter((i) => i.tipo === "despesa" && i.status === "pago" && i.data.slice(0, 7) < base).map((i) => i.data.slice(0, 7)))]
+  const comDados = [...new Set(state.items.filter((i) => i.tipo === "despesa" && i.status === "pago" && i.ciclo < base).map((i) => i.ciclo))]
     .sort().slice(-3);
   const media = new Map();
-  state.items.filter((i) => i.tipo === "despesa" && i.status === "pago" && comDados.includes(i.data.slice(0, 7)))
+  state.items.filter((i) => i.tipo === "despesa" && i.status === "pago" && comDados.includes(i.ciclo))
     .forEach((i) => media.set(i.categoria, (media.get(i.categoria) || 0) + i.valor / comDados.length));
   const medias = [...media.entries()].sort((a, b) => b[1] - a[1]);
   const totalMedia = medias.reduce((a, [, v]) => a + v, 0);
@@ -345,6 +356,15 @@ function renderAjustes() {
   const corrigir = state.items.filter((i) => i.precisaCorrecao);
   const dups = U.findDuplicates(state.items);
   view.innerHTML = `
+    <section class="card">
+      <div class="card-head"><h3>Mês financeiro</h3></div>
+      <p class="hint">Dia em que o mês começa, normalmente o dia em que recebe o salário. Com início no dia 25, o mês “Dezembro” vai de 25/11 a 24/12, e o salário de fim de novembro conta para dezembro. Use 1 para o mês de calendário normal.</p>
+      <div class="row">
+        <input id="inicioMes" type="number" min="1" max="28" value="${getStart()}" style="max-width:120px">
+        <button id="salvarInicio">Guardar</button>
+      </div>
+    </section>
+
     <section class="grid-2">
       <div class="card">
         <div class="card-head"><h3>Contas</h3></div>
@@ -384,6 +404,14 @@ function renderAjustes() {
       <p class="hint">O banco não tem login: qualquer pessoa com o endereço do app consegue ler e alterar os dados. Veja o README do repositório para ativar login com Google e as regras do Firestore.</p>
     </section>`;
 
+  $("#salvarInicio").onclick = () => {
+    const n = parseInt($("#inicioMes").value, 10);
+    if (!(n >= 1 && n <= 28)) return toast("Escolha um dia entre 1 e 28", true);
+    localStorage.setItem(START_KEY, String(n));
+    recalcCiclos();
+    state.month = cyc(today);
+    toast(n === 1 ? "Mês de calendário normal" : `Mês financeiro começa no dia ${n}`);
+  };
   $("#salvarContas").onclick = () => {
     const c = $("#contas").value.split("\n").map((s) => s.trim()).filter(Boolean);
     localStorage.setItem(CONTAS_KEY, JSON.stringify(c));
@@ -535,7 +563,7 @@ window.addEventListener("hashchange", () => {
 
 $("#prevMonth").onclick = () => { state.month = U.shiftMonth(state.month, -1); render(); };
 $("#nextMonth").onclick = () => { state.month = U.shiftMonth(state.month, 1); render(); };
-$("#thisMonth").onclick = () => { state.month = today.slice(0, 7); render(); };
+$("#thisMonth").onclick = () => { state.month = cyc(today); render(); };
 document.querySelectorAll(".btn-nova").forEach((b) => (b.onclick = () => openForm()));
 
 document.addEventListener("keydown", (e) => {
