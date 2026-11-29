@@ -1,11 +1,11 @@
 import {
   db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
   onAuthStateChanged, entrar, criarConta, recuperarSenha, entrarComGoogle, sair, temSenha, definirSenha
-} from "./firebase.js?v=2.13.0";
-import * as U from "./utils.js?v=2.13.0";
-import { APP_VERSION } from "./version.js?v=2.13.0";
-import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.13.0";
-import { interpretarMensagem, interpretarPergunta } from "./assistente.js?v=2.13.0";
+} from "./firebase.js?v=2.14.0";
+import * as U from "./utils.js?v=2.14.0";
+import { APP_VERSION } from "./version.js?v=2.14.0";
+import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.14.0";
+import { interpretarMensagem, interpretarPergunta } from "./assistente.js?v=2.14.0";
 
 /* ================= ESTADO ================= */
 
@@ -19,6 +19,15 @@ const getStart = () => {
   return n >= 1 && n <= 28 ? n : 25;
 };
 const cyc = (iso) => U.cycleOf(iso, getStart());
+
+// Abrir o app direto no assistente: por omissão ligado no telemóvel, desligado no computador.
+const ABRIR_ASSIST_KEY = "cf.abrirAssistente";
+const abrirNoAssistente = () => {
+  if (location.hash === "#assistente") return true;
+  const v = localStorage.getItem(ABRIR_ASSIST_KEY);
+  return v === null ? matchMedia("(max-width: 820px)").matches : v === "1";
+};
+let assistenteAberto0 = false;
 
 // Valor em horas de trabalho: receita do mês financeiro ÷ horas trabalhadas por mês.
 const HORAS_KEY = "cf.horasMes";
@@ -195,6 +204,8 @@ onAuthStateChanged(auth, (user) => {
   document.querySelectorAll("[data-user]").forEach((el) => (el.textContent = user ? user.email : ""));
   if (!user) return setModo(false);
   loginEl.hidden = true;
+  // Ao abrir o app (uma vez por arranque), vai direto para o assistente se essa opção estiver ligada.
+  if (!assistenteAberto0 && abrirNoAssistente()) { assistenteAberto0 = true; setTimeout(openAssist, 0); }
   render();
   pararDados = onSnapshot(
     collection(db, COL),
@@ -604,6 +615,12 @@ function renderAjustes() {
   const dups = U.findDuplicates(state.items);
   view.innerHTML = `
     <section class="card">
+      <div class="card-head"><h3>Ao abrir o app</h3></div>
+      <label class="check"><input id="abrirAssist" type="checkbox" ${abrirNoAssistente() ? "checked" : ""}> Abrir direto no assistente</label>
+      <p class="hint">Vale só para este aparelho. Fechando o assistente, vê o app normal.</p>
+    </section>
+
+    <section class="card">
       <div class="card-head"><h3>Mês financeiro</h3></div>
       <p class="hint">Dia em que o mês começa, normalmente o dia em que recebe o salário. Com início no dia 25, o mês “Dezembro” vai de 25/11 a 24/12, e o salário de fim de novembro conta para dezembro. Use 1 para o mês de calendário normal.</p>
       <div class="row">
@@ -695,6 +712,11 @@ function renderAjustes() {
     } finally {
       b.disabled = false;
     }
+  };
+
+  $("#abrirAssist").onchange = (e) => {
+    localStorage.setItem(ABRIR_ASSIST_KEY, e.target.checked ? "1" : "0");
+    toast(e.target.checked ? "O app vai abrir no assistente" : "O app vai abrir no Resumo");
   };
 
   $("#salvarHoras").onclick = () => {
