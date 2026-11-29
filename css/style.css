@@ -173,7 +173,9 @@ dialog h2 { margin: 0 0 1rem; font-size: 1.2rem; }
 .parc-info .radios { display: flex; gap: 1rem; flex-wrap: wrap; }
 #form label.inline { flex-direction: row; align-items: center; gap: .4rem; color: var(--text); font-size: .85rem; flex: none; }
 #form label.inline input { width: auto; }
-#parcPreview { margin: .5rem 0 0; font-size: .85rem; color: var(--accent); }
+#parcPreview, #fixoPreview { margin: .5rem 0 0; font-size: .85rem; color: var(--accent); }
+#fixoPreview { margin: 0 0 .5rem; }
+.chip.fixo { color: var(--pos); border-color: rgba(52, 211, 153, .35); margin-left: .35rem; }
 .chip.parc { color: var(--accent); border-color: rgba(96, 165, 250, .35); margin-left: .35rem; }
 .dlg-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .4rem; }
 

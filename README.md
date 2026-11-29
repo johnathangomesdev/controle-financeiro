@@ -20,7 +20,11 @@ App web de finanças pessoais (EUR) em HTML/CSS/JS puro, com dados no **Firebase
   - despesa, receita ou transferência;
   - categoria automática, conta e estado (pago/previsto);
   - **compra à vista ou parcelada:** cada parcela entra no seu mês, marcada como "2/3". Pode indicar o total ou o valor de cada parcela, e os cêntimos são divididos sem erro. Ao apagar uma parcela, o app oferece apagar também as seguintes;
-  - **repetir por N meses** para contas fixas;
+  - **fixo mensal** para contas e rendimentos que se repetem todo mês (renda, salário, seguros…):
+    - fica sempre lançado até 12 meses à frente, como previsto, e o app cria sozinho os meses seguintes;
+    - pode ter um mês de fim (opcional);
+    - ao editar, a alteração pode valer também para os meses seguintes ainda não pagos;
+    - ao apagar, pode terminar o fixo a partir desse mês;
   - preenche categoria e conta a partir de uma descrição já usada.
 - **Projeção:** próximos 6 meses, custo médio mensal por categoria (últimos 3 meses) e lista dos previstos.
 - **Ajustes:**
@@ -47,6 +51,11 @@ App web de finanças pessoais (EUR) em HTML/CSS/JS puro, com dados no **Firebase
 | `parcelas`     | number | total de parcelas                              |
 | `grupo`        | string | id comum a todas as parcelas da mesma compra   |
 | `valorTotal`   | number | valor total da compra parcelada                |
+| `fixo`         | bool   | lançamento fixo mensal                         |
+| `fixoIdx`      | number | n.º do mês dentro do fixo (0, 1, 2…)           |
+| `fixoInicio`   | string | data do 1.º mês (`YYYY-MM-DD`)                 |
+| `fixoAte`      | string | último mês (`YYYY-MM`), vazio = sem fim        |
+| `fixoFim`      | bool   | marca o último mês de um fixo terminado        |
 
 Os registos da versão antiga (só com `data`, `tipo`, `descricao` e `valor`) continuam a funcionar.
 

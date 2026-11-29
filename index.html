@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0b1220">
   <title>Controle Financeiro</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💶</text></svg>">
-  <link rel="stylesheet" href="css/style.css?v=2.4.0">
+  <link rel="stylesheet" href="css/style.css?v=2.5.0">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 <body>
@@ -60,13 +60,19 @@
     </div>
 
     <div class="field-row" id="pagWrap">
-      <label>Pagamento
+      <label>Lançamento
         <select name="pagamento">
-          <option value="avista">À vista</option>
+          <option value="avista">Único (à vista)</option>
           <option value="parcelado">Parcelado</option>
+          <option value="fixo">Fixo mensal (todo mês)</option>
         </select>
       </label>
       <label id="parcWrap" hidden>Nº de parcelas<input name="parcelas" type="number" min="2" max="48" value="3"></label>
+      <label id="fixoWrap" hidden>Termina em (opcional)<input name="fixoAte" type="month"></label>
+    </div>
+    <div id="fixoInfo" class="parc-info" hidden>
+      <p id="fixoPreview"></p>
+      <label class="inline" id="aplicarWrap"><input type="checkbox" name="aplicarProximos" checked> Aplicar também aos próximos meses ainda não pagos</label>
     </div>
     <div id="parcInfo" class="parc-info" hidden>
       <div class="radios">
@@ -94,7 +100,6 @@
           <option value="previsto">Previsto</option>
         </select>
       </label>
-      <label id="repetirWrap">Repetir por (meses)<input name="repetir" type="number" min="1" max="36" value="1"></label>
     </div>
 
     <div class="dlg-actions">
@@ -106,6 +111,6 @@
 
 <div id="toast" role="status"></div>
 
-<script type="module" src="js/app.js?v=2.4.0"></script>
+<script type="module" src="js/app.js?v=2.5.0"></script>
 </body>
 </html>

@@ -147,6 +147,11 @@ export function normalize(id, x) {
     parcelas: Number(x.parcelas) || 0,
     grupo: x.grupo || "",
     valorTotal: Number(x.valorTotal) || 0,
+    fixo: x.fixo === true,
+    fixoIdx: Number(x.fixoIdx) || 0,
+    fixoInicio: x.fixoInicio || "",
+    fixoAte: x.fixoAte || "",
+    fixoFim: x.fixoFim === true,
     precisaCorrecao: descricao !== rawDesc // texto corrompido ou "(previsto)" na descrição
   };
 }

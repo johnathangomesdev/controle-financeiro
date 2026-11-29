@@ -1,6 +1,6 @@
-import { db, COL, collection, updateDoc, deleteDoc, doc, onSnapshot, writeBatch } from "./firebase.js?v=2.4.0";
-import * as U from "./utils.js?v=2.4.0";
-import { APP_VERSION } from "./version.js?v=2.4.0";
+import { db, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch } from "./firebase.js?v=2.5.0";
+import * as U from "./utils.js?v=2.5.0";
+import { APP_VERSION } from "./version.js?v=2.5.0";
 
 /* ================= ESTADO ================= */
 
@@ -50,6 +50,7 @@ onSnapshot(
     recalcCiclos();
     state.loaded = true;
     render();
+    estenderFixos();
   },
   (err) => {
     view.innerHTML = `<div class="card error"><h3>Não foi possível ligar ao Firebase</h3><p>${U.esc(err.message)}</p></div>`;
@@ -57,6 +58,45 @@ onSnapshot(
 );
 
 const ref = (id) => doc(db, COL, id);
+
+// Mantém cada fixo mensal lançado até 12 meses à frente, criando os meses que faltam.
+// IDs determinísticos (grupo_índice) evitam duplicados se dois aparelhos o fizerem ao mesmo tempo.
+let estendendo = false;
+async function estenderFixos() {
+  if (estendendo) return;
+  estendendo = true;
+  try {
+    const limite = U.shiftMonth(cyc(today), 11);
+    const ultimos = new Map();
+    for (const i of state.items) {
+      if (!i.fixo || !i.grupo) continue;
+      const u = ultimos.get(i.grupo);
+      if (!u || i.fixoIdx > u.fixoIdx) ultimos.set(i.grupo, i);
+    }
+    const b = writeBatch(db);
+    let n = 0;
+    for (const u of ultimos.values()) {
+      if (u.fixoFim) continue;
+      const inicio = u.fixoInicio || u.data;
+      for (let k = u.fixoIdx + 1; n < 400; k++) {
+        const data = U.addMonths(inicio, k);
+        if ((u.fixoAte && data.slice(0, 7) > u.fixoAte) || cyc(data) > limite) break;
+        b.set(ref(`${u.grupo}_${k}`), {
+          tipo: u.tipo, descricao: u.descricao, valor: u.valor, categoria: u.categoria,
+          conta: u.conta, contaDestino: "", status: "previsto", data,
+          fixo: true, grupo: u.grupo, fixoIdx: k, fixoInicio: inicio, fixoAte: u.fixoAte,
+          createdAt: Date.now() + k
+        });
+        n++;
+      }
+    }
+    if (n) await b.commit();
+  } catch (err) {
+    console.warn("Não foi possível estender fixos:", err);
+  } finally {
+    estendendo = false;
+  }
+}
 
 async function marcarPago(id) {
   const it = state.items.find((i) => i.id === id);
@@ -68,6 +108,21 @@ async function marcarPago(id) {
 async function apagar(id) {
   const it = state.items.find((i) => i.id === id);
   if (!it || !confirm(`Apagar “${U.titulo(it)}” (${U.money(it.valor)} em ${U.fmtDate(it.data)})?`)) return;
+  if (it.fixo && it.grupo) {
+    const seguintes = state.items.filter((i) => i.grupo === it.grupo && i.fixoIdx > it.fixoIdx);
+    const anterior = state.items.filter((i) => i.grupo === it.grupo && i.fixoIdx < it.fixoIdx).sort((a, b) => b.fixoIdx - a.fixoIdx)[0];
+    // Apagar o último mês lançado equivale a terminar o fixo (senão o app voltaria a criá-lo).
+    const parar = !seguintes.length || confirm(
+      `“${it.descricao}” é um lançamento fixo mensal.\n\nOK = terminar o fixo: apagar este mês e os ${seguintes.length} seguinte(s).\nCancelar = apagar só este mês.`);
+    const b = writeBatch(db);
+    b.delete(ref(it.id));
+    if (parar) {
+      seguintes.forEach((i) => b.delete(ref(i.id)));
+      if (anterior) b.update(ref(anterior.id), { fixoFim: true });
+    }
+    await b.commit();
+    return toast(parar ? "Fixo terminado" : "Mês apagado");
+  }
   const seguintes = it.grupo ? state.items.filter((i) => i.grupo === it.grupo && i.parcela > it.parcela) : [];
   if (seguintes.length && confirm(`Apagar também as ${seguintes.length} parcela(s) seguinte(s) desta compra?`)) {
     const b = writeBatch(db);
@@ -290,7 +345,7 @@ function row(i) {
   const conta = i.tipo === "transferencia" ? `${U.esc(i.conta || "?")} → ${U.esc(i.contaDestino || "?")}` : U.esc(i.conta) || `<span class="muted">—</span>`;
   return `<tr class="${i.status === "previsto" ? "is-prev" : ""}">
     <td data-l="Data">${U.fmtDate(i.data)}</td>
-    <td data-l="Descrição" class="desc">${U.esc(i.descricao)}${i.parcelas ? `<span class="chip parc" title="Parcela ${i.parcela} de ${i.parcelas}${i.valorTotal ? " · total " + U.money(i.valorTotal) : ""}">${i.parcela}/${i.parcelas}</span>` : ""}</td>
+    <td data-l="Descrição" class="desc">${U.esc(i.descricao)}${i.parcelas ? `<span class="chip parc" title="Parcela ${i.parcela} de ${i.parcelas}${i.valorTotal ? " · total " + U.money(i.valorTotal) : ""}">${i.parcela}/${i.parcelas}</span>` : ""}${i.fixo ? `<span class="chip fixo" title="Fixo mensal${i.fixoAte ? " até " + U.monthLabel(i.fixoAte) : ""}">fixo</span>` : ""}</td>
     <td data-l="Categoria"><span class="chip">${U.esc(i.categoria)}</span></td>
     <td data-l="Conta">${conta}</td>
     <td data-l="Estado"><span class="badge ${i.status}">${i.status === "pago" ? (i.tipo === "receita" ? "recebido" : "pago") : "previsto"}</span></td>
@@ -338,7 +393,7 @@ function renderProjecao() {
           <td data-l="Resultado" class="num ${l.rec - l.desp >= 0 ? "pos" : "neg"}"><b>${U.money(l.rec - l.desp)}</b></td>
           <td data-l="Saldo no fim" class="num"><b>${U.money(l.saldo)}</b></td></tr>`).join("")}
         </tbody></table></div>
-      <p class="hint">Meses sem lançamentos aparecem a zero. Use “Repetir por N meses” ao criar uma despesa fixa para ela entrar aqui como prevista.</p>
+      <p class="hint">Meses sem lançamentos aparecem a zero. Lance contas e rendimentos que se repetem como “Fixo mensal” para entrarem aqui automaticamente.</p>
     </section>
 
     <section class="grid-2">
@@ -455,12 +510,14 @@ function openForm(item = null, preset = {}) {
   form.valor.value = v.valor === "" ? "" : Number(v.valor).toFixed(2);
   form.categoria.value = v.categoria;
   form.status.value = v.status;
-  form.repetir.value = 1;
   const jaParcelado = !!(item && item.parcelas);
-  form.pagamento.value = jaParcelado ? "parcelado" : "avista";
+  const jaFixo = !!(item && item.fixo);
+  form.pagamento.value = jaParcelado ? "parcelado" : jaFixo ? "fixo" : "avista";
   form.parcelas.value = jaParcelado ? item.parcelas : 3;
-  form.pagamento.disabled = jaParcelado;
+  form.pagamento.disabled = jaParcelado || jaFixo;
   form.parcelas.disabled = jaParcelado;
+  form.fixoAte.value = "";
+  form.aplicarProximos.checked = true;
   // Ao converter um lançamento existente, o valor dele normalmente já é o de uma parcela.
   form.valorModo.value = item ? "parcela" : "total";
   $("#dlDesc").innerHTML = [...new Set(state.items.map((i) => i.descricao))].sort().map((d) => `<option value="${U.esc(d)}">`).join("");
@@ -483,33 +540,62 @@ function syncTipo() {
   $("#contaLabel").textContent = t === "transferencia" ? "De (conta)" : "Conta";
   form.querySelectorAll(".seg button").forEach((b) => b.classList.toggle("active", b.dataset.tipo === t));
   $("#statusPago").textContent = t === "receita" ? "Recebido" : "Pago";
-  $("#pagWrap").hidden = t !== "despesa";
+  $("#pagWrap").hidden = t === "transferencia";
+  // Parcelado só faz sentido para despesas.
+  const optParc = form.pagamento.querySelector("[value=parcelado]");
+  optParc.hidden = optParc.disabled = t !== "despesa";
+  if (t !== "despesa" && form.pagamento.value === "parcelado") form.pagamento.value = "avista";
   syncPag();
 }
 
-// Parcela já existente (editar altera só essa parcela) vs. criar/converter em parcelado.
+// Editar parcela/fixo existente vs. criar (ou converter um lançamento único em) parcelado/fixo.
 const parcelaExistente = () => !!(state.editing && state.editing.parcelas);
-const isParcelado = () => !parcelaExistente() && form.tipo.value === "despesa" && form.pagamento.value === "parcelado";
+const fixoExistente = () => !!(state.editing && state.editing.fixo);
+const podeConverter = () => !parcelaExistente() && !fixoExistente();
+const isParcelado = () => podeConverter() && form.tipo.value === "despesa" && form.pagamento.value === "parcelado";
+const isFixo = () => podeConverter() && form.tipo.value !== "transferencia" && form.pagamento.value === "fixo";
 
 function syncPag() {
+  $("#fixoWrap").hidden = true;
+  $("#fixoInfo").hidden = true;
   if (parcelaExistente() && form.tipo.value === "despesa") {
     const e = state.editing;
     $("#parcWrap").hidden = false;
     $("#parcInfo").hidden = false;
     $(".radios", $("#parcInfo")).hidden = true;
-    $("#repetirWrap").hidden = true;
     $("#valorLabel").textContent = "Valor desta parcela (€)";
     $("#dataLabel").textContent = "Data desta parcela";
     $("#parcPreview").textContent = `Parcela ${e.parcela} de ${e.parcelas}${e.valorTotal ? ` · total da compra ${U.money(e.valorTotal)}` : ""}. As alterações valem só para esta parcela.`;
     return;
   }
+  if (fixoExistente()) {
+    const e = state.editing;
+    $("#parcWrap").hidden = true;
+    $("#parcInfo").hidden = true;
+    $("#fixoInfo").hidden = false;
+    $("#aplicarWrap").hidden = false;
+    $("#valorLabel").textContent = "Valor (€)";
+    $("#dataLabel").textContent = "Data deste mês";
+    $("#fixoPreview").textContent = `Fixo mensal desde ${U.fmtDate(e.fixoInicio || e.data)}${e.fixoAte ? ` até ${U.monthLabel(e.fixoAte)}` : ""}. Para terminar o fixo, apague o lançamento do primeiro mês que já não deve existir.`;
+    return;
+  }
   $(".radios", $("#parcInfo")).hidden = false;
-  const p = isParcelado();
+  const p = isParcelado(), f = isFixo();
   $("#parcWrap").hidden = !p;
   $("#parcInfo").hidden = !p;
-  $("#repetirWrap").hidden = !!state.editing || p;
-  $("#valorLabel").textContent = p ? (form.valorModo.value === "total" ? "Valor total (€)" : "Valor da parcela (€)") : "Valor (€)";
-  $("#dataLabel").textContent = p ? "Data da 1.ª parcela" : "Data";
+  $("#fixoWrap").hidden = !f;
+  $("#fixoInfo").hidden = !f;
+  $("#aplicarWrap").hidden = true;
+  $("#valorLabel").textContent = p ? (form.valorModo.value === "total" ? "Valor total (€)" : "Valor da parcela (€)") : f ? "Valor mensal (€)" : "Valor (€)";
+  $("#dataLabel").textContent = p ? "Data da 1.ª parcela" : f ? "Data do 1.º mês" : "Data";
+  if (f) {
+    const v = lerValor();
+    const ini = form.data.value || today;
+    const ate = form.fixoAte.value;
+    $("#fixoPreview").textContent =
+      `${v > 0 ? U.money(v) : "O valor"} todo dia ${Number(ini.slice(8, 10))}, a partir de ${U.fmtDate(ini)}${ate ? ` até ${U.monthLabel(ate)}` : ", sem data de fim"}. ` +
+      `Os próximos 12 meses ficam lançados como previstos e o app acrescenta os seguintes sozinho.`;
+  }
   if (!p) return;
   const plano = planoParcelas();
   $("#parcPreview").textContent = plano
@@ -530,7 +616,7 @@ function planoParcelas() {
 }
 
 form.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => { form.tipo.value = b.dataset.tipo; syncTipo(); }));
-["pagamento", "parcelas", "valor"].forEach((n) => form[n].addEventListener("input", syncPag));
+["pagamento", "parcelas", "valor", "fixoAte"].forEach((n) => form[n].addEventListener("input", syncPag));
 form.querySelectorAll("input[name=valorModo]").forEach((r) => r.addEventListener("change", syncPag));
 
 form.descricao.addEventListener("change", () => {
@@ -564,6 +650,8 @@ form.addEventListener("submit", async (e) => {
     status: form.status.value
   };
   if (tipo === "transferencia" && payload.conta && payload.conta === payload.contaDestino) return toast("As contas de origem e destino são iguais", true);
+  const fixo = isFixo();
+  if (fixo && form.fixoAte.value && form.fixoAte.value < form.data.value.slice(0, 7)) return toast("O mês de fim é anterior ao início", true);
 
   const btn = $("#btnSalvar");
   btn.disabled = true;
@@ -587,23 +675,45 @@ form.addEventListener("submit", async (e) => {
       });
       await batch.commit();
       toast(state.editing ? `Convertido em ${plano.n}x · ${plano.n - 1} parcela(s) criada(s)` : `Compra parcelada em ${plano.n}x criada`);
-    } else if (state.editing) {
-      await updateDoc(ref(state.editing.id), { ...payload, data: form.data.value });
-      toast("Alterações guardadas");
-    } else {
-      const n = Math.min(Math.max(parseInt(form.repetir.value, 10) || 1, 1), 36);
+    } else if (fixo) {
+      // Novo fixo mensal, ou conversão de um lançamento existente (que vira o 1.º mês).
       const batch = writeBatch(db);
       const now = Date.now();
-      for (let k = 0; k < n; k++) {
-        const data = U.addMonths(form.data.value, k);
-        batch.set(doc(collection(db, COL)), {
+      const grupo = "f" + now.toString(36);
+      const inicio = form.data.value;
+      const ate = form.fixoAte.value || "";
+      const limite = U.shiftMonth(cyc(today), 11);
+      let k = 0;
+      for (; k < 120; k++) {
+        const data = U.addMonths(inicio, k);
+        if ((ate && data.slice(0, 7) > ate) || (k > 0 && cyc(data) > limite)) break;
+        const dados = {
           ...payload, data,
           status: k === 0 ? payload.status : data > today ? "previsto" : payload.status,
-          createdAt: now + k
-        });
+          fixo: true, grupo, fixoIdx: k, fixoInicio: inicio, fixoAte: ate
+        };
+        if (k === 0 && state.editing) batch.update(ref(state.editing.id), dados);
+        else batch.set(doc(db, COL, `${grupo}_${k}`), { ...dados, createdAt: now + k });
       }
       await batch.commit();
-      toast(n > 1 ? `${n} lançamentos criados` : "Movimentação criada");
+      toast(`Fixo mensal criado · ${k} mês(es) lançado(s)`);
+    } else if (state.editing) {
+      const e = state.editing;
+      await updateDoc(ref(e.id), { ...payload, data: form.data.value });
+      let extra = 0;
+      if (e.fixo && form.aplicarProximos.checked) {
+        const seguintes = state.items.filter((i) => i.grupo === e.grupo && i.fixoIdx > e.fixoIdx && i.status === "previsto");
+        if (seguintes.length) {
+          const b = writeBatch(db);
+          seguintes.forEach((i) => b.update(ref(i.id), { descricao: payload.descricao, valor: payload.valor, categoria: payload.categoria, conta: payload.conta }));
+          await b.commit();
+          extra = seguintes.length;
+        }
+      }
+      toast(extra ? `Alterado este mês e ${extra} mês(es) seguinte(s)` : "Alterações guardadas");
+    } else {
+      await addDoc(collection(db, COL), { ...payload, data: form.data.value, createdAt: Date.now() });
+      toast("Movimentação criada");
     }
     dlg.close();
   } catch (err) {
