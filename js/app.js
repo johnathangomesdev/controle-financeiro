@@ -1,9 +1,9 @@
 import {
   db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
   onAuthStateChanged, entrar, criarConta, recuperarSenha, entrarComGoogle, sair
-} from "./firebase.js?v=2.9.0";
-import * as U from "./utils.js?v=2.9.0";
-import { APP_VERSION } from "./version.js?v=2.9.0";
+} from "./firebase.js?v=2.9.1";
+import * as U from "./utils.js?v=2.9.1";
+import { APP_VERSION } from "./version.js?v=2.9.1";
 
 /* ================= ESTADO ================= */
 
