@@ -1,12 +1,142 @@
 rules_version = '2';
-// Só a conta Google indicada pode ler/escrever. Tudo o resto é negado.
-// Troque SEU_EMAIL@gmail.com pelo seu email e publique em Firestore Database → Rules.
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// App de um único utilizador: só a conta dona (por UID do Firebase Auth)
+// pode ler ou escrever. Os documentos não guardam o UID — a posse é da
+// base inteira, não de cada documento. Tudo o que não está listado é negado.
+//
+// Collection: movimentacoes
+// Document ID: automático (20 chars) ou "<grupo>_<índice>" para fixos mensais
+// Fields:
+//   - data:         string (obrigatório, "AAAA-MM-DD") - data do movimento
+//   - tipo:         string (obrigatório, receita | despesa | transferencia)
+//   - descricao:    string (obrigatório, 0–200 chars)
+//   - valor:        number (obrigatório, > 0 e < 10 000 000) - valor em €
+//   - createdAt:    int    (obrigatório, epoch ms, imutável após criação)
+//   - categoria:    string (opcional, 0–60 chars)
+//   - conta:        string (opcional, 0–40 chars, pode ser "")
+//   - contaDestino: string (opcional, 0–40 chars, pode ser "")
+//   - status:       string (opcional, pago | previsto; documentos antigos não têm)
+//   - parcela:      int    (opcional, 1–48) - n.º desta parcela
+//   - parcelas:     int    (opcional, 2–48) - total de parcelas
+//   - valorTotal:   number (opcional, > 0 e < 10 000 000) - valor total da compra
+//   - grupo:        string (opcional, 1–40 chars) - liga parcelas / meses de um fixo
+//   - fixo:         bool   (opcional) - lançamento fixo mensal
+//   - fixoIdx:      int    (opcional, 0–1000) - índice do mês dentro do fixo
+//   - fixoInicio:   string (opcional, "AAAA-MM-DD")
+//   - fixoAte:      string (opcional, "AAAA-MM" ou "")
+//   - fixoFim:      bool   (opcional) - marca o último mês de um fixo terminado
+//
+// Consultas do app: onSnapshot(collection("movimentacoes")) sem filtros.
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if request.auth != null
-                         && request.auth.token.email == "SEU_EMAIL@gmail.com"
-                         && request.auth.token.email_verified == true;
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // UID da única conta autorizada (conta Google do dono).
+    function ownerUid() {
+      return "tibf8LpY0CZ7tWUMUuDL4hMSn6p2";
     }
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner() {
+      return isAuthenticated() && request.auth.uid == ownerUid();
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isStr(v, minLen, maxLen) {
+      return v is string && v.size() >= minLen && v.size() <= maxLen;
+    }
+
+    // Campo opcional: se existir, tem de ser string dentro do tamanho.
+    function optStr(d, f, minLen, maxLen) {
+      return !(f in d) || isStr(d[f], minLen, maxLen);
+    }
+
+    function optInt(d, f, minV, maxV) {
+      return !(f in d) || (d[f] is int && d[f] >= minV && d[f] <= maxV);
+    }
+
+    function optBool(d, f) {
+      return !(f in d) || d[f] is bool;
+    }
+
+    function isMoney(v) {
+      return v is number && v > 0 && v < 10000000;
+    }
+
+    // Só valida o formato; não impede datas como 2026-02-31.
+    function isDateStr(v) {
+      return v is string && v.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}$");
+    }
+
+    // ===============================================================
+    // Domain Validator (usado em create E update)
+    // ===============================================================
+
+    function isValidMovimentacao(d) {
+      return hasOnlyAllowedFields([
+               'data', 'tipo', 'descricao', 'valor', 'createdAt',
+               'categoria', 'conta', 'contaDestino', 'status',
+               'parcela', 'parcelas', 'valorTotal', 'grupo',
+               'fixo', 'fixoIdx', 'fixoInicio', 'fixoAte', 'fixoFim'
+             ]) &&
+             hasRequiredFields(['data', 'tipo', 'descricao', 'valor', 'createdAt']) &&
+             isDateStr(d.data) &&
+             d.tipo in ['receita', 'despesa', 'transferencia'] &&
+             isStr(d.descricao, 0, 200) &&
+             isMoney(d.valor) &&
+             d.createdAt is int && d.createdAt > 0 &&
+             optStr(d, 'categoria', 0, 60) &&
+             optStr(d, 'conta', 0, 40) &&
+             optStr(d, 'contaDestino', 0, 40) &&
+             (!('status' in d) || d.status in ['pago', 'previsto']) &&
+             optInt(d, 'parcela', 1, 48) &&
+             optInt(d, 'parcelas', 2, 48) &&
+             (!('valorTotal' in d) || isMoney(d.valorTotal)) &&
+             optStr(d, 'grupo', 1, 40) &&
+             optBool(d, 'fixo') &&
+             optInt(d, 'fixoIdx', 0, 1000) &&
+             (!('fixoInicio' in d) || isDateStr(d.fixoInicio)) &&
+             (!('fixoAte' in d) || (d.fixoAte is string && d.fixoAte.matches("^([0-9]{4}-[0-9]{2})?$"))) &&
+             optBool(d, 'fixoFim');
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /movimentacoes/{movId} {
+      allow read: if isOwner();
+      allow create: if isOwner() && isValidMovimentacao(request.resource.data);
+      allow update: if isOwner()
+                    && isValidMovimentacao(request.resource.data)
+                    && areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isOwner();
+    }
+
+    // Qualquer outro caminho: negado (default deny).
   }
 }
