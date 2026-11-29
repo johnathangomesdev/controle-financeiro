@@ -6,29 +6,61 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Finanças">
+  <meta name="apple-mobile-web-app-title" content="Finances">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="theme-color" content="#0b1220">
-  <title>Controle Financeiro</title>
+  <title>Finances Control</title>
   <link rel="icon" type="image/png" href="icons/favicon-64.png">
-  <link rel="stylesheet" href="css/style.css?v=2.9.1">
+  <link rel="stylesheet" href="css/style.css?v=2.10.0">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 <body>
 
+<!-- Logo e ícones (contorno com gradiente azul → verde), reutilizados com <use href="#..."> -->
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="gIc" gradientUnits="userSpaceOnUse" x1="2" y1="22" x2="22" y2="2">
+      <stop offset="0" stop-color="#3b82f6"/><stop offset=".55" stop-color="#22d3ee"/><stop offset="1" stop-color="#2dd4bf"/>
+    </linearGradient>
+    <linearGradient id="gLogo" gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="120" y2="0">
+      <stop offset="0" stop-color="#2563eb"/><stop offset=".55" stop-color="#22d3ee"/><stop offset="1" stop-color="#34d399"/>
+    </linearGradient>
+  </defs>
+  <symbol id="logo" viewBox="0 0 124 100">
+    <g fill="url(#gLogo)">
+      <rect x="8" y="12" width="17" height="80" rx="4"/>
+      <path d="M8 22a12 12 0 0 1 12-12h34v17H25v0z"/>
+      <rect x="8" y="46" width="36" height="15" rx="4"/>
+      <rect x="66" y="58" width="8" height="15" rx="2"/>
+      <rect x="77" y="49" width="8" height="24" rx="2"/>
+      <rect x="88" y="38" width="8" height="35" rx="2"/>
+    </g>
+    <path d="M106 26A34 34 0 1 0 106 78" fill="none" stroke="url(#gLogo)" stroke-width="15" stroke-linecap="round"/>
+  </symbol>
+    <symbol id="i-resumo" viewBox="0 0 24 24" fill="none" stroke="url(#gIc)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 4A8.5 8.5 0 1 0 20 13.5h-9.5z"/><path d="M14 2.5V10h7.5A7.5 7.5 0 0 0 14 2.5z"/></symbol>
+    <symbol id="i-mov" viewBox="0 0 24 24" fill="none" stroke="url(#gIc)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.5 3.5 8 8 12.5"/><path d="M3.5 8H17"/><path d="M16 11.5l4.5 4.5-4.5 4.5"/><path d="M20.5 16H7"/></symbol>
+    <symbol id="i-proj" viewBox="0 0 24 24" fill="none" stroke="url(#gIc)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21v-4M10 21v-6M15 21v-5M20 21V11"/><path d="M3.5 13.5 9 8.5l3.5 3L20.5 4"/><path d="M15.5 4h5v5"/></symbol>
+    <symbol id="i-ajustes" viewBox="0 0 24 24" fill="none" stroke="url(#gIc)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-sair" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></symbol>
+</svg>
+
 <aside class="sidebar">
-  <div class="brand">💶 <span>Financeiro</span></div>
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 124 100" aria-hidden="true"><use href="#logo"/></svg>
+    <span>Finances Control</span>
+  </div>
   <nav>
-    <a href="#dashboard" data-view="dashboard"><span>◔</span> Resumo</a>
-    <a href="#mov" data-view="mov"><span>☰</span> Movimentações</a>
-    <a href="#projecao" data-view="projecao"><span>↗</span> Projeção</a>
-    <a href="#ajustes" data-view="ajustes"><span>⚙</span> Ajustes</a>
+    <a href="#dashboard" data-view="dashboard"><svg class="ic"><use href="#i-resumo"/></svg> Resumo</a>
+    <a href="#mov" data-view="mov"><svg class="ic"><use href="#i-mov"/></svg> Movimentações</a>
+    <a href="#projecao" data-view="projecao"><svg class="ic"><use href="#i-proj"/></svg> Projeção</a>
+    <a href="#ajustes" data-view="ajustes"><svg class="ic"><use href="#i-ajustes"/></svg> Ajustes</a>
   </nav>
-  <button class="btn-nova">+ Nova movimentação</button>
+  <button class="btn-nova"><svg class="ic-sm"><use href="#i-plus"/></svg> Nova movimentação</button>
   <div class="user-box">
     <small class="muted" data-user></small>
-    <button class="ghost small" data-sair>Sair</button>
+    <button class="ghost small" data-sair><svg class="ic-sm"><use href="#i-sair"/></svg> Sair</button>
   </div>
   <small class="muted kbd">Atalhos: <b>N</b> nova · <b>← →</b> mês</small>
 </aside>
@@ -47,11 +79,11 @@
 </main>
 
 <nav class="bottomnav">
-  <a href="#dashboard" data-view="dashboard"><span>◔</span>Resumo</a>
-  <a href="#mov" data-view="mov"><span>☰</span>Lista</a>
-  <button class="btn-nova fab" aria-label="Nova movimentação">+</button>
-  <a href="#projecao" data-view="projecao"><span>↗</span>Projeção</a>
-  <a href="#ajustes" data-view="ajustes"><span>⚙</span>Ajustes</a>
+  <a href="#dashboard" data-view="dashboard"><svg class="ic"><use href="#i-resumo"/></svg>Resumo</a>
+  <a href="#mov" data-view="mov"><svg class="ic"><use href="#i-mov"/></svg>Lista</a>
+  <button class="btn-nova fab" aria-label="Nova movimentação"><svg class="ic-fab"><use href="#i-plus"/></svg></button>
+  <a href="#projecao" data-view="projecao"><svg class="ic"><use href="#i-proj"/></svg>Projeção</a>
+  <a href="#ajustes" data-view="ajustes"><svg class="ic"><use href="#i-ajustes"/></svg>Ajustes</a>
 </nav>
 
 <dialog id="dlg">
@@ -121,8 +153,8 @@
 
 <div id="login" class="login" hidden>
   <div class="login-card">
-    <div class="login-logo">💶</div>
-    <h1>Controle Financeiro</h1>
+    <svg class="login-logo" viewBox="0 0 124 100" aria-hidden="true"><use href="#logo"/></svg>
+    <h1>Finances Control</h1>
     <p class="muted" id="loginSub">Entre com o seu email e palavra-passe.</p>
     <form id="loginForm" class="login-form" novalidate>
       <input name="email" type="email" placeholder="Email" autocomplete="username" required>
@@ -145,6 +177,6 @@
 
 <div id="toast" role="status"></div>
 
-<script type="module" src="js/app.js?v=2.9.1"></script>
+<script type="module" src="js/app.js?v=2.10.0"></script>
 </body>
 </html>

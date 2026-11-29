@@ -1,9 +1,9 @@
 import {
   db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
   onAuthStateChanged, entrar, criarConta, recuperarSenha, entrarComGoogle, sair
-} from "./firebase.js?v=2.9.1";
-import * as U from "./utils.js?v=2.9.1";
-import { APP_VERSION } from "./version.js?v=2.9.1";
+} from "./firebase.js?v=2.10.0";
+import * as U from "./utils.js?v=2.10.0";
+import { APP_VERSION } from "./version.js?v=2.10.0";
 
 /* ================= ESTADO ================= */
 
@@ -289,7 +289,7 @@ function renderDashboard() {
       ${kpi("Receitas", rec, "pos", recPrev ? `${U.money(recPrev)} ainda previsto` : "tudo recebido")}
       ${kpi("Despesas", desp, "neg", despPrev ? `${U.money(despPrev)} ainda a pagar` : "tudo pago")}
       ${kpi("Resultado do mês", resultado, resultado >= 0 ? "pos" : "neg", resultado >= 0 ? "folga do mês" : "mês no vermelho")}
-      ${kpi("Saldo acumulado", acumulado, acumulado >= 0 ? "" : "neg", `no fim de ${U.monthLabel(ym)} · real hoje ${U.money(real)}`)}
+      ${kpi("Saldo acumulado", acumulado, acumulado >= 0 ? "" : "neg", `no fim de ${U.monthLabel(ym)} · real hoje ${U.money(real)}`, "t-blue")}
     </section>
 
     <section class="grid-2">
@@ -353,9 +353,22 @@ function renderDashboard() {
     data: {
       labels: meses.map((m) => U.monthLabel(m, true)),
       datasets: [
-        { type: "bar", label: "Receitas", data: r, backgroundColor: "#34d399", borderRadius: 4 },
-        { type: "bar", label: "Despesas", data: d, backgroundColor: "#f87171", borderRadius: 4 },
-        { type: "line", label: "Saldo acumulado", data: s, borderColor: "#60a5fa", backgroundColor: "#60a5fa", tension: 0.3, pointRadius: 2 }
+        { type: "bar", label: "Receitas", data: r, backgroundColor: "#34d399", borderRadius: 5, order: 1 },
+        { type: "bar", label: "Despesas", data: d, backgroundColor: "#f87171", borderRadius: 5, order: 1 },
+        {
+          type: "line", label: "Saldo acumulado", data: s, borderColor: "#60a5fa", borderWidth: 2.5, tension: 0.35,
+          pointRadius: 3, pointBackgroundColor: "#60a5fa", fill: "origin", order: 0, // order 0 = desenhada à frente das barras
+          // Área com gradiente azul por baixo da linha (como no concept): começa no ponto mais alto do saldo.
+          backgroundColor: ({ chart }) => {
+            const a = chart.chartArea, y = chart.scales.y;
+            if (!a || !y) return "rgba(96,165,250,.15)";
+            const topo = Math.max(a.top, Math.min(a.bottom - 1, y.getPixelForValue(Math.max(...s, 0))));
+            const g = chart.ctx.createLinearGradient(0, topo, 0, a.bottom);
+            g.addColorStop(0, "rgba(96,165,250,.32)");
+            g.addColorStop(1, "rgba(96,165,250,0)");
+            return g;
+          }
+        }
       ]
     },
     options: {
@@ -366,15 +379,16 @@ function renderDashboard() {
         y: { ticks: { maxTicksLimit: 6, callback: (v) => (Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString("pt-PT")}k €` : `${v} €`) } }
       },
       plugins: {
-        legend: { labels: { boxWidth: 12, boxHeight: 12, padding: 12 } },
+        legend: { labels: { boxWidth: 12, boxHeight: 12, padding: 12, sort: (a, b) => a.datasetIndex - b.datasetIndex } },
         tooltip: { callbacks: { label: (c) => ` ${c.dataset.label}: ${U.money(c.raw)}` } }
       }
     }
   });
 }
 
-const kpi = (label, v, cls, sub) => `
-  <div class="card kpi"><span class="muted">${label}</span><strong class="${cls}">${U.money(v)}</strong><small class="muted">${sub}</small></div>`;
+// tom: cor do cartão (t-pos verde, t-neg vermelho, t-blue azul); por omissão segue a classe do valor.
+const kpi = (label, v, cls, sub, tom = cls === "neg" ? "t-neg" : cls === "pos" ? "t-pos" : "t-blue") => `
+  <div class="card kpi ${tom}"><span>${label}</span><strong class="${cls}">${U.money(v)}</strong><small class="muted">${sub}</small></div>`;
 const empty = (t) => `<p class="empty">${t}</p>`;
 const PALETTE = ["#60a5fa", "#f87171", "#fbbf24", "#34d399", "#a78bfa", "#f472b6", "#22d3ee", "#fb923c", "#a3e635", "#e879f9", "#94a3b8", "#2dd4bf"];
 const color = (k) => PALETTE[k % PALETTE.length];

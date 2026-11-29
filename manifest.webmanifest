@@ -1,6 +1,6 @@
 {
-  "name": "Controle Financeiro",
-  "short_name": "Finanças",
+  "name": "Finances Control",
+  "short_name": "Finances",
   "description": "Controle financeiro pessoal",
   "start_url": "./",
   "scope": "./",
