@@ -1,9 +1,9 @@
 import {
   db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
-  onAuthStateChanged, entrarComGoogle, sair
-} from "./firebase.js?v=2.6.1";
-import * as U from "./utils.js?v=2.6.1";
-import { APP_VERSION } from "./version.js?v=2.6.1";
+  onAuthStateChanged, entrar, criarConta, recuperarSenha, sair
+} from "./firebase.js?v=2.7.0";
+import * as U from "./utils.js?v=2.7.0";
+import { APP_VERSION } from "./version.js?v=2.7.0";
 
 /* ================= ESTADO ================= */
 
@@ -51,27 +51,69 @@ const allCategorias = () => [...new Set([...U.CATEGORIAS, ...state.items.map((i)
 let pararDados = null;
 const loginEl = $("#login");
 
-function mostrarLogin(msg = "") {
+const loginForm = $("#loginForm");
+let modoCriar = false;
+
+function mostrarLogin(msg = "", ok = false) {
   loginEl.hidden = false;
-  $("#loginMsg").textContent = msg;
-  $("#loginMsg").hidden = !msg;
+  const m = $("#loginMsg");
+  m.textContent = msg;
+  m.hidden = !msg;
+  m.classList.toggle("ok", ok);
 }
 
-$("#btnLogin").onclick = async () => {
+function setModo(criar) {
+  modoCriar = criar;
+  loginForm.senha2.hidden = !criar;
+  loginForm.senha.autocomplete = criar ? "new-password" : "current-password";
+  $("#btnLogin").textContent = criar ? "Criar conta" : "Entrar";
+  $("#lnkModo").textContent = criar ? "Já tenho conta" : "Criar conta";
+  $("#loginSub").textContent = criar ? "Crie a sua conta com email e palavra-passe (mínimo 6 caracteres)." : "Entre com o seu email e palavra-passe.";
+  mostrarLogin("");
+}
+$("#lnkModo").onclick = () => setModo(!modoCriar);
+
+const ERROS_AUTH = {
+  "auth/invalid-email": "Email inválido.",
+  "auth/missing-password": "Indique a palavra-passe.",
+  "auth/invalid-credential": "Email ou palavra-passe incorretos.",
+  "auth/wrong-password": "Email ou palavra-passe incorretos.",
+  "auth/user-not-found": "Email ou palavra-passe incorretos.",
+  "auth/user-disabled": "Esta conta foi desativada.",
+  "auth/too-many-requests": "Muitas tentativas. Espere uns minutos e tente de novo.",
+  "auth/email-already-in-use": "Já existe uma conta com este email. Use “Entrar” ou “Esqueci a palavra-passe”.",
+  "auth/weak-password": "Palavra-passe fraca: use pelo menos 6 caracteres.",
+  "auth/operation-not-allowed": "O login por email/palavra-passe não está ativado no Firebase.",
+  "auth/network-request-failed": "Sem ligação à internet."
+};
+const erroAuth = (err) => ERROS_AUTH[err.code] || `Não foi possível continuar: ${err.message}`;
+
+loginForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = loginForm.email.value;
+  const senha = loginForm.senha.value;
+  if (modoCriar && senha !== loginForm.senha2.value) return mostrarLogin("As palavras-passe não coincidem.");
   const b = $("#btnLogin");
   b.disabled = true;
   try {
-    await entrarComGoogle();
+    if (modoCriar) await criarConta(email, senha);
+    else await entrar(email, senha);
+    loginForm.senha.value = loginForm.senha2.value = "";
   } catch (err) {
-    const msgs = {
-      "auth/unauthorized-domain": "Este endereço ainda não está autorizado no Firebase (Authentication → Settings → Authorized domains).",
-      "auth/operation-not-allowed": "O login com Google ainda não está ativado no Firebase (Authentication → Sign-in method).",
-      "auth/configuration-not-found": "O login ainda não está ativado no Firebase: abra Authentication, clique em “Get started” e ative o Google em Sign-in method.",
-      "auth/popup-closed-by-user": ""
-    };
-    mostrarLogin(err.code in msgs ? msgs[err.code] : `Não foi possível entrar: ${err.message}`);
+    mostrarLogin(erroAuth(err));
   } finally {
     b.disabled = false;
+  }
+});
+
+$("#lnkReset").onclick = async () => {
+  const email = loginForm.email.value.trim();
+  if (!email) return mostrarLogin("Escreva o seu email no campo acima e carregue de novo em “Esqueci a palavra-passe”.");
+  try {
+    await recuperarSenha(email);
+    mostrarLogin(`Se existir uma conta para ${email}, enviámos um email para redefinir a palavra-passe (veja também o spam).`, true);
+  } catch (err) {
+    mostrarLogin(erroAuth(err));
   }
 };
 
@@ -86,7 +128,7 @@ onAuthStateChanged(auth, (user) => {
   state.items = [];
   state.loaded = false;
   document.querySelectorAll("[data-user]").forEach((el) => (el.textContent = user ? user.email : ""));
-  if (!user) return mostrarLogin();
+  if (!user) return setModo(false);
   loginEl.hidden = true;
   render();
   pararDados = onSnapshot(
@@ -100,7 +142,8 @@ onAuthStateChanged(auth, (user) => {
     },
     (err) => {
       if (err.code === "permission-denied") {
-        return mostrarLogin(`A conta ${user.email} não tem acesso a estes dados. Entre com a conta autorizada.`);
+        const msg = `A conta ${user.email} não tem acesso a estes dados. Entre com a conta autorizada.`;
+        return sair().then(() => mostrarLogin(msg));
       }
       view.innerHTML = `<div class="card error"><h3>Não foi possível ligar ao Firebase</h3><p>${U.esc(err.message)}</p></div>`;
     }

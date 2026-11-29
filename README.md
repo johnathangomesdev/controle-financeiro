@@ -69,13 +69,14 @@ Os registos da versão antiga (só com `data`, `tipo`, `descricao` e `valor`) co
 
 ## 🔒 Segurança
 
-O app exige **login com Google**. Mas quem protege os dados de verdade são as **regras do Firestore**, porque a config do Firebase é pública. Para configurar no [Firebase Console](https://console.firebase.google.com/project/controlefinanceiro-e7216):
+O app exige **login com email e palavra-passe** (Firebase Authentication). Mas quem protege os dados de verdade são as **regras do Firestore** em [`firestore.rules`](firestore.rules), porque a config do Firebase é pública: só a conta dona (pelo seu UID) pode ler ou escrever.
 
-1. **Ativar o login com Google:** em *Authentication → Sign-in method*, ative **Google**.
-2. **Autorizar o domínio do app:** em *Authentication → Settings → Authorized domains*, adicione `johnathangomesdev.github.io`.
-3. **Fechar o banco:** em *Firestore Database → Rules*, cole as regras de [`firestore.rules`](firestore.rules), troque `SEU_EMAIL@gmail.com` pelo seu email Google e clique em **Publicar**.
+A configuração do Firebase está em [`firebase.json`](firebase.json). Para publicar alterações:
 
-Depois do passo 3, só a conta indicada consegue ler ou alterar os dados. Qualquer outra pessoa, mesmo com o link ou com a config do Firebase, recebe "permission denied".
+```bash
+npx -y firebase-tools@latest deploy --only auth             # provedores de login
+npx -y firebase-tools@latest deploy --only firestore:rules  # regras do banco
+```
 
 ## Correr localmente
 

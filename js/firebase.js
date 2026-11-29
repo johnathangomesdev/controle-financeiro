@@ -3,8 +3,9 @@ import {
   getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
 import {
-  initializeAuth, browserLocalPersistence, browserSessionPersistence, browserPopupRedirectResolver,
-  GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut, onAuthStateChanged
+  initializeAuth, browserLocalPersistence, browserSessionPersistence,
+  signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail,
+  signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
 
 // Config pública do Firebase (não é segredo — a proteção real são as regras do Firestore).
@@ -21,25 +22,14 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
 // Sessão guardada em localStorage (não IndexedDB): mais fiável com bloqueadores de rastreamento.
 export const auth = initializeAuth(app, {
-  persistence: [browserLocalPersistence, browserSessionPersistence],
-  popupRedirectResolver: browserPopupRedirectResolver
+  persistence: [browserLocalPersistence, browserSessionPersistence]
 });
+auth.languageCode = "pt";
 export const COL = "movimentacoes";
 
-export async function entrarComGoogle() {
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: "select_account" });
-  try {
-    await signInWithPopup(auth, provider);
-  } catch (err) {
-    // Alguns telemóveis bloqueiam o popup: usa redirecionamento.
-    if (err.code === "auth/popup-blocked" || err.code === "auth/operation-not-supported-in-this-environment") {
-      await signInWithRedirect(auth, provider);
-    } else {
-      throw err;
-    }
-  }
-}
-
+/* Autenticação por email e palavra-passe */
+export const entrar = (email, senha) => signInWithEmailAndPassword(auth, email.trim(), senha);
+export const criarConta = (email, senha) => createUserWithEmailAndPassword(auth, email.trim(), senha);
+export const recuperarSenha = (email) => sendPasswordResetEmail(auth, email.trim());
 export const sair = () => signOut(auth);
 export { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch, onAuthStateChanged };
