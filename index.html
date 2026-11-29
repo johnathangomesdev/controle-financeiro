@@ -12,7 +12,7 @@
   <meta name="theme-color" content="#0b1220">
   <title>Finances Control</title>
   <link rel="icon" type="image/png" href="icons/favicon-64.png">
-  <link rel="stylesheet" href="css/style.css?v=2.14.1">
+  <link rel="stylesheet" href="css/style.css?v=2.15.0">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 <body>
@@ -61,7 +61,7 @@
     <a href="#ajustes" data-view="ajustes"><svg class="ic"><use href="#i-ajustes"/></svg> Ajustes</a>
   </nav>
   <button class="btn-nova"><svg class="ic-sm"><use href="#i-plus"/></svg> Nova movimentação</button>
-  <button class="ghost btn-assist-side" data-assist><svg class="ic-sm"><use href="#i-assist"/></svg> Assistente</button>
+  <button class="ghost btn-assist-side" data-assist><img class="mascote" src="icons/mascote-128.png" alt="" width="26" height="26"> Assistente</button>
   <div class="user-box">
     <small class="muted" data-user></small>
     <button class="ghost small" data-sair><svg class="ic-sm"><use href="#i-sair"/></svg> Sair</button>
@@ -155,10 +155,10 @@
 </dialog>
 
 <!-- Assistente: escrever/ditar "gastei 10 com gasolina" e fica lançado; também responde a perguntas -->
-<button class="assist-fab" data-assist aria-label="Abrir assistente" title="Assistente"><svg><use href="#i-assist"/></svg></button>
+<button class="assist-fab" data-assist aria-label="Abrir assistente" title="Assistente"><img src="icons/mascote-256.png" alt="" width="64" height="64"></button>
 <dialog id="assist" class="assist">
   <header class="as-head">
-    <div class="as-title"><svg class="ic"><use href="#i-assist"/></svg><div><b>Assistente</b><small>Escreva ou dite um gasto, ou pergunte</small></div></div>
+    <div class="as-title"><img class="mascote" src="icons/mascote-128.png" alt="" width="40" height="40"><div><b>Assistente</b><small>Escreva ou dite um gasto, ou pergunte</small></div></div>
     <button type="button" class="icon" id="asFechar" aria-label="Fechar">✕</button>
   </header>
   <div class="as-msgs" id="asMsgs" aria-live="polite"></div>
@@ -214,6 +214,6 @@
 
 <div id="toast" role="status"></div>
 
-<script type="module" src="js/app.js?v=2.14.1"></script>
+<script type="module" src="js/app.js?v=2.15.0"></script>
 </body>
 </html>

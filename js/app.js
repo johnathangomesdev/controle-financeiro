@@ -1,11 +1,11 @@
 import {
   db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
   onAuthStateChanged, entrar, criarConta, recuperarSenha, entrarComGoogle, sair, temSenha, definirSenha
-} from "./firebase.js?v=2.14.1";
-import * as U from "./utils.js?v=2.14.1";
-import { APP_VERSION } from "./version.js?v=2.14.1";
-import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.14.1";
-import { interpretarMensagem, interpretarPergunta } from "./assistente.js?v=2.14.1";
+} from "./firebase.js?v=2.15.0";
+import * as U from "./utils.js?v=2.15.0";
+import { APP_VERSION } from "./version.js?v=2.15.0";
+import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.15.0";
+import { interpretarMensagem, interpretarPergunta } from "./assistente.js?v=2.15.0";
 
 /* ================= ESTADO ================= */
 
