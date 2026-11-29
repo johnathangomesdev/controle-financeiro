@@ -1,10 +1,10 @@
 import {
   db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
   onAuthStateChanged, entrar, criarConta, recuperarSenha, entrarComGoogle, sair, temSenha, definirSenha
-} from "./firebase.js?v=2.11.2";
-import * as U from "./utils.js?v=2.11.2";
-import { APP_VERSION } from "./version.js?v=2.11.2";
-import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.11.2";
+} from "./firebase.js?v=2.12.0";
+import * as U from "./utils.js?v=2.12.0";
+import { APP_VERSION } from "./version.js?v=2.12.0";
+import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.12.0";
 
 /* ================= ESTADO ================= */
 
@@ -18,6 +18,43 @@ const getStart = () => {
   return n >= 1 && n <= 28 ? n : 25;
 };
 const cyc = (iso) => U.cycleOf(iso, getStart());
+
+// Valor em horas de trabalho: receita do mês financeiro ÷ horas trabalhadas por mês.
+const HORAS_KEY = "cf.horasMes";
+const MOSTRAR_HORAS_KEY = "cf.mostrarHoras";
+const getHoras = () => {
+  const n = parseFloat(localStorage.getItem(HORAS_KEY));
+  return n > 0 && n <= 744 ? n : 0;
+};
+const mostrarHoras = () => getHoras() > 0 && localStorage.getItem(MOSTRAR_HORAS_KEY) !== "0";
+const taxaCache = new Map(); // limpo a cada render
+const receitaDoCiclo = (ym) => U.sumBy(state.items.filter((i) => i.ciclo === ym), "receita");
+// Receita por hora no mês ym; se esse mês não tem receitas, usa o último mês anterior que tenha.
+function taxaHora(ym) {
+  if (taxaCache.has(ym)) return taxaCache.get(ym);
+  const h = getHoras();
+  let base = ym, r = h ? receitaDoCiclo(ym) : 0;
+  if (h && !r) {
+    base = [...new Set(state.items.filter((i) => i.tipo === "receita" && i.ciclo < ym).map((i) => i.ciclo))].sort().pop();
+    r = base ? receitaDoCiclo(base) : 0;
+  }
+  const t = { taxa: r && h ? r / h : 0, receita: r, base };
+  taxaCache.set(ym, t);
+  return t;
+}
+const fmtHoras = (h) => {
+  const min = Math.round(h * 60);
+  if (min < 60) return `${min} min`;
+  const hh = Math.floor(min / 60), mm = min % 60;
+  return hh >= 100 || !mm ? `${hh} h` : `${hh}h${String(mm).padStart(2, "0")}`;
+};
+// Etiqueta "⏱ 2h15" para pôr ao lado de um gasto (vazia se a opção estiver desligada).
+function emHoras(valor, ym) {
+  if (!mostrarHoras()) return "";
+  const { taxa } = taxaHora(ym);
+  if (!taxa) return "";
+  return `<span class="hrs" title="Horas de trabalho · 1 h = ${U.money(taxa)}">⏱ ${fmtHoras(valor / taxa)}</span>`;
+}
 const recalcCiclos = () => state.items.forEach((i) => (i.ciclo = cyc(i.data)));
 
 const state = {
@@ -267,6 +304,7 @@ function render() {
     view.innerHTML = `<div class="loading">A carregar…</div>`;
     return;
   }
+  taxaCache.clear();
   Object.values(charts).forEach((c) => c.destroy());
   for (const k in charts) delete charts[k];
 
@@ -297,9 +335,10 @@ function renderDashboard() {
 
   view.innerHTML = `
     <section class="kpis">
-      ${kpi("Receitas", rec, "pos", recPrev ? `${U.money(recPrev)} ainda previsto` : "tudo recebido")}
-      ${kpi("Despesas", desp, "neg", despPrev ? `${U.money(despPrev)} ainda a pagar` : "tudo pago")}
-      ${kpi("Resultado do mês", resultado, resultado >= 0 ? "pos" : "neg", resultado >= 0 ? "folga do mês" : "mês no vermelho")}
+      ${kpi("Receitas", rec, "pos", (recPrev ? `${U.money(recPrev)} ainda previsto` : "tudo recebido") +
+        (mostrarHoras() && taxaHora(ym).taxa ? `<span class="hrs" title="Receita por hora de trabalho">⏱ 1 h = ${U.money(taxaHora(ym).taxa)}</span>` : ""))}
+      ${kpi("Despesas", desp, "neg", (despPrev ? `${U.money(despPrev)} ainda a pagar` : "tudo pago") + emHoras(desp, ym))}
+      ${kpi("Resultado do mês", resultado, resultado >= 0 ? "pos" : "neg", (resultado >= 0 ? "folga do mês" : "mês no vermelho") + emHoras(Math.abs(resultado), ym))}
       ${kpi("Saldo acumulado", acumulado, acumulado >= 0 ? "" : "neg", `no fim de ${U.monthLabel(ym)} · real hoje ${U.money(real)}`, "t-blue")}
     </section>
 
@@ -311,7 +350,7 @@ function renderDashboard() {
             <div class="chart-sm"><canvas id="cCat"></canvas></div>
             <ul class="legend">${cats.map(([c, v], k) => `
               <li><span class="dot" style="background:${color(k)}"></span><span class="grow">${U.esc(c)}</span>
-              <b>${U.money(v)}</b><span class="muted pct">${Math.round((v / desp) * 100)}%</span></li>`).join("")}
+              ${emHoras(v, ym)}<b>${U.money(v)}</b><span class="muted pct">${Math.round((v / desp) * 100)}%</span></li>`).join("")}
             </ul>
           </div>` : empty("Sem despesas neste mês.")}
       </div>
@@ -322,7 +361,7 @@ function renderDashboard() {
           <li class="${i.data < today ? "late" : ""}">
             <div class="grow"><div>${U.esc(U.titulo(i))}</div>
               <small class="muted">${U.fmtDate(i.data)} · ${U.esc(i.categoria)}${i.data < today ? " · <b class='neg'>atrasado</b>" : ""}</small></div>
-            <b class="${i.tipo === "receita" ? "pos" : "neg"}">${i.tipo === "receita" ? "+" : "−"}${U.money(i.valor)}</b>
+            <div class="val"><b class="${i.tipo === "receita" ? "pos" : "neg"}">${i.tipo === "receita" ? "+" : "−"}${U.money(i.valor)}</b>${i.tipo === "despesa" ? emHoras(i.valor, i.ciclo) : ""}</div>
             <button class="icon ok" data-act="pago" data-id="${i.id}" title="Marcar como ${i.tipo === "receita" ? "recebido" : "pago"}">✓</button>
           </li>`).join("")}</ul>` : empty("Nada pendente. 🎉")}
       </div>
@@ -344,7 +383,7 @@ function renderDashboard() {
         <div class="card-head"><h3>Maiores despesas do mês</h3></div>
         ${maiores.length ? `<ul class="list">${maiores.map((i) => `
           <li><div class="grow"><div>${U.esc(U.titulo(i))}</div><small class="muted">${U.fmtDate(i.data)} · ${U.esc(i.categoria)}</small></div>
-          <b>${U.money(i.valor)}</b></li>`).join("")}</ul>` : empty("Sem despesas neste mês.")}
+          <div class="val"><b>${U.money(i.valor)}</b>${emHoras(i.valor, ym)}</div></li>`).join("")}</ul>` : empty("Sem despesas neste mês.")}
       </div>
     </section>`;
 
@@ -492,7 +531,7 @@ function row(i) {
     <td data-l="Categoria"><span class="chip">${U.esc(i.categoria)}</span></td>
     <td data-l="Conta">${conta}</td>
     <td data-l="Estado"><span class="badge ${i.status}">${i.status === "pago" ? (i.tipo === "receita" ? "recebido" : "pago") : "previsto"}</span></td>
-    <td data-l="Valor" class="num ${cls}"><b>${sinal}${U.money(i.valor)}</b></td>
+    <td data-l="Valor" class="num ${cls}"><b>${sinal}${U.money(i.valor)}</b>${i.tipo === "despesa" ? emHoras(i.valor, i.ciclo) : ""}</td>
     <td class="actions">
       ${i.status === "previsto" ? `<button class="icon ok" data-act="pago" data-id="${i.id}" title="Marcar como pago">✓</button>` : ""}
       <button class="icon" data-act="edit" data-id="${i.id}" title="Editar">✎</button>
@@ -550,7 +589,7 @@ function renderProjecao() {
         <div class="card-head"><h3>Previstos lançados</h3><span class="muted">${proximos.length}</span></div>
         ${proximos.length ? `<ul class="list">${proximos.map((i) => `
           <li class="${i.data < today ? "late" : ""}"><div class="grow"><div>${U.esc(U.titulo(i))}</div><small class="muted">${U.fmtDate(i.data)} · ${U.esc(i.categoria)}</small></div>
-          <b class="${i.tipo === "receita" ? "pos" : "neg"}">${i.tipo === "receita" ? "+" : "−"}${U.money(i.valor)}</b>
+          <div class="val"><b class="${i.tipo === "receita" ? "pos" : "neg"}">${i.tipo === "receita" ? "+" : "−"}${U.money(i.valor)}</b>${i.tipo === "despesa" ? emHoras(i.valor, i.ciclo) : ""}</div>
           <button class="icon ok" data-act="pago" data-id="${i.id}" title="Marcar como pago">✓</button></li>`).join("")}</ul>` : empty("Nenhum previsto lançado.")}
       </div>
     </section>`;
@@ -569,6 +608,23 @@ function renderAjustes() {
         <input id="inicioMes" type="number" min="1" max="28" value="${getStart()}" style="max-width:120px">
         <button id="salvarInicio">Guardar</button>
       </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h3>Gastos em horas de trabalho</h3></div>
+      <p class="hint">Indique quantas horas trabalha por mês. O app divide a receita do mês financeiro por essas horas e mostra, ao lado de cada gasto, quantas horas de trabalho ele custa (⏱).</p>
+      <div class="row horas-row">
+        <label class="inline-field">Horas por mês<input id="horasMes" type="number" min="1" max="744" step="0.5" inputmode="decimal" value="${getHoras() || ""}" placeholder="ex.: 160"></label>
+        <label class="check"><input id="mostrarHoras" type="checkbox" ${localStorage.getItem(MOSTRAR_HORAS_KEY) !== "0" ? "checked" : ""}> Mostrar ao lado dos gastos</label>
+        <button id="salvarHoras">Guardar</button>
+      </div>
+      <p class="hint" id="horasCalc">${(() => {
+        const h = getHoras();
+        if (!h) return "Desligado — indique as horas para ativar.";
+        const { taxa, receita, base } = taxaHora(cyc(today));
+        if (!taxa) return "Ainda não há receitas lançadas para calcular a receita por hora.";
+        return `${U.monthLabel(base)}: ${U.money(receita)} de receita ÷ ${String(h).replace(".", ",")} h = <b>${U.money(taxa)} por hora</b>. Ex.: um gasto de 50 € = ⏱ ${fmtHoras(50 / taxa)} de trabalho.`;
+      })()}</p>
     </section>
 
     <section class="grid-2">
@@ -637,6 +693,16 @@ function renderAjustes() {
     } finally {
       b.disabled = false;
     }
+  };
+
+  $("#salvarHoras").onclick = () => {
+    const v = $("#horasMes").value.trim().replace(",", ".");
+    const n = v === "" ? 0 : parseFloat(v);
+    if (v !== "" && !(n > 0 && n <= 744)) return toast("Indique entre 1 e 744 horas", true);
+    if (n) localStorage.setItem(HORAS_KEY, String(n)); else localStorage.removeItem(HORAS_KEY);
+    localStorage.setItem(MOSTRAR_HORAS_KEY, $("#mostrarHoras").checked ? "1" : "0");
+    render();
+    toast(n ? `${String(n).replace(".", ",")} h por mês guardadas` : "Horas de trabalho desligadas");
   };
 
   $("#salvarInicio").onclick = () => {

@@ -146,7 +146,7 @@ main { position: relative; }
 
 .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
 .kpi { display: flex; flex-direction: column; gap: .2rem; }
-.kpi strong { font-size: 1.55rem; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.kpi strong { font-size: 2.33rem; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 .kpi small { font-size: .78rem; }
 /* Cartões do topo com a cor do seu tipo (borda + brilho suave). */
 .kpi { --kc: 96, 165, 250; border-color: rgba(var(--kc), .5);
@@ -248,7 +248,7 @@ dialog h2 { margin: 0 0 1rem; font-size: 1.2rem; }
   main { padding: 1.6rem 2.6rem 3rem; }
   #view, .kpis, .grid-2 { gap: 1.25rem; }
   .card { padding: 1.3rem 1.5rem; }
-  .kpi strong { font-size: 1.8rem; }
+  .kpi strong { font-size: 2.7rem; }
   .chart-lg { height: 340px; }
   .cat-wrap { grid-template-columns: 200px 1fr; gap: 1.6rem; }
   .chart-sm { width: 200px; height: 200px; }
@@ -264,7 +264,7 @@ dialog h2 { margin: 0 0 1rem; font-size: 1.2rem; }
 @media (max-width: 820px) {
   :root { --nav-h: 64px; --safe-b: env(safe-area-inset-bottom, 0px); }
   body { grid-template-columns: minmax(0, 1fr); padding-bottom: calc(var(--nav-h) + var(--safe-b) + 16px); }
-  .kpi strong { font-size: 1.2rem; }
+  .kpi strong { font-size: 1.8rem; }
   .card { padding: .9rem; }
   .sidebar { display: none; }
   main { padding: calc(.9rem + env(safe-area-inset-top, 0px)) max(.8rem, env(safe-area-inset-right, 0px)) 1.2rem max(.8rem, env(safe-area-inset-left, 0px)); }
@@ -346,6 +346,23 @@ dialog h2 { margin: 0 0 1rem; font-size: 1.2rem; }
   .dlg-actions button { flex: 1; min-height: 48px; }
 }
 
+/* Etiqueta de horas de trabalho ao lado dos gastos */
+.hrs {
+  display: inline-flex; align-items: center; white-space: nowrap; font-size: .72rem; font-weight: 500;
+  color: #fcd34d; background: rgba(251, 191, 36, .1); border: 1px solid rgba(251, 191, 36, .25);
+  border-radius: 999px; padding: .05rem .45rem; font-variant-numeric: tabular-nums;
+}
+.kpi small .hrs { display: table; margin-top: .35rem; white-space: normal; }
+/* Valor + horas empilhados à direita nas listas */
+.list .val { display: flex; flex-direction: column; align-items: flex-end; gap: .2rem; flex: none; }
+.legend .hrs { flex: none; }
+.table td.num .hrs { display: table; margin: .2rem 0 0 auto; }
+.horas-row { align-items: flex-end; gap: .8rem; }
+.inline-field { display: flex; flex-direction: column; gap: .3rem; font-size: .82rem; color: var(--muted); }
+.inline-field input { max-width: 140px; }
+label.check { display: flex; align-items: center; gap: .45rem; font-size: .9rem; min-height: 40px; }
+label.check input { width: auto; }
+
 h4.sub { margin: 1.1rem 0 .2rem; font-size: .92rem; }
 .senha-row input { flex: 1 1 180px; width: auto; }
 .senha-row button { flex: 0 0 auto; }
@@ -412,7 +429,7 @@ dialog.quick .q-foot { margin-top: auto; }
 
 /* Telemóveis pequenos (≤ 360px) */
 @media (max-width: 360px) {
-  .kpi strong { font-size: 1.05rem; }
+  .kpi strong { font-size: 1.58rem; }
   .kpi small { font-size: .72rem; }
   .bottomnav a { font-size: .66rem; }
 }
