@@ -1,11 +1,11 @@
 import {
   db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
   onAuthStateChanged, entrar, criarConta, recuperarSenha, entrarComGoogle, sair, temSenha, definirSenha
-} from "./firebase.js?v=2.17.2";
-import * as U from "./utils.js?v=2.17.2";
-import { APP_VERSION } from "./version.js?v=2.17.2";
-import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.17.2";
-import { interpretarMensagem, interpretarPergunta } from "./assistente.js?v=2.17.2";
+} from "./firebase.js?v=2.17.3";
+import * as U from "./utils.js?v=2.17.3";
+import { APP_VERSION } from "./version.js?v=2.17.3";
+import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.17.3";
+import { interpretarMensagem, interpretarPergunta } from "./assistente.js?v=2.17.3";
 
 /* ================= ESTADO ================= */
 
@@ -64,13 +64,12 @@ const fmtHoras = (h) => {
   const d = Math.floor(min / 480), r = min % 480;
   return r ? `${d}d ${fmtHM(r)}` : `${d}d`;
 };
-// Etiqueta "⏱ 2h15" para pôr ao lado de um gasto (vazia se a opção estiver desligada).
+// Etiqueta "2h15" para pôr ao lado de um gasto (vazia se a opção estiver desligada).
 function emHoras(valor, ym) {
   if (!mostrarHoras()) return "";
   const { taxa } = taxaHora(ym);
   if (!taxa) return "";
-  const icone = state.view === "dashboard" ? "" : "⏱ "; // no Resumo, sem ícone
-  return `<span class="hrs" title="Horas de trabalho · 1 h = ${U.money(taxa)}">${icone}${fmtHoras(valor / taxa)}</span>`;
+  return `<span class="hrs" title="Horas de trabalho · 1 h = ${U.money(taxa)}">${fmtHoras(valor / taxa)}</span>`;
 }
 const recalcCiclos = () => state.items.forEach((i) => (i.ciclo = cyc(i.data)));
 
@@ -83,6 +82,11 @@ const state = {
   f: { periodo: "mes", q: "", tipo: "", categoria: "", conta: "", status: "" },
   editing: null
 };
+
+// Ícones simples, só em branco, dos botões de editar e apagar.
+const svgBranco = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICO_EDIT = svgBranco('<path d="M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>');
+const ICO_DEL = svgBranco('<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/>');
 
 const charts = {};
 const $ = (s, el = document) => el.querySelector(s);
@@ -650,8 +654,8 @@ function row(i) {
     <td data-l="Valor" class="num ${cls}"><b>${sinal}${U.money(i.valor)}</b>${i.tipo === "despesa" ? emHoras(i.valor, i.ciclo) : ""}</td>
     <td class="actions">
       ${i.status === "previsto" ? `<button class="icon ok" data-act="pago" data-id="${i.id}" title="Marcar como pago">✓</button>` : ""}
-      <button class="icon" data-act="edit" data-id="${i.id}" title="Editar">✎</button>
-      <button class="icon danger" data-act="del" data-id="${i.id}" title="Apagar">🗑</button>
+      <button class="icon" data-act="edit" data-id="${i.id}" title="Editar">${ICO_EDIT}</button>
+      <button class="icon danger" data-act="del" data-id="${i.id}" title="Apagar">${ICO_DEL}</button>
     </td>
   </tr>`;
 }
@@ -746,7 +750,7 @@ function renderAjustes() {
       <h4 class="sub">Limite por categoria (opcional)</h4>
       <p class="hint">Além da regra, pode fixar um limite mensal numa categoria.</p>
       ${Object.keys(getOrc()).length ? `<ul class="list">${Object.entries(getOrc()).map(([c, v]) => `
-        <li><span class="grow">${U.esc(c)}</span><b>${U.money(v)}</b><button class="icon danger" data-orc-del="${U.esc(c)}" title="Remover">🗑</button></li>`).join("")}</ul>` : ""}
+        <li><span class="grow">${U.esc(c)}</span><b>${U.money(v)}</b><button class="icon danger" data-orc-del="${U.esc(c)}" title="Remover">${ICO_DEL}</button></li>`).join("")}</ul>` : ""}
       <div class="row">
         <select id="orcCat">${allCategorias().map((c) => `<option>${U.esc(c)}</option>`).join("")}</select>
         <input id="orcVal" type="text" inputmode="decimal" placeholder="Limite mensal, ex.: 300" style="max-width:180px">
@@ -756,7 +760,7 @@ function renderAjustes() {
 
     <section class="card">
       <div class="card-head"><h3>Gastos em horas de trabalho</h3></div>
-      <p class="hint">Indique quantas horas trabalha por mês. O app divide a receita do mês financeiro por essas horas e mostra, ao lado de cada gasto, quantas horas de trabalho ele custa (⏱).</p>
+      <p class="hint">Indique quantas horas trabalha por mês. O app divide a receita do mês financeiro por essas horas e mostra, ao lado de cada gasto, quantas horas de trabalho ele custa.</p>
       <div class="row horas-row">
         <label class="inline-field">Horas por mês<input id="horasMes" type="number" min="1" max="744" step="0.5" inputmode="decimal" value="${getHoras() || ""}" placeholder="ex.: 160"></label>
         <label class="check"><input id="mostrarHoras" type="checkbox" ${localStorage.getItem(MOSTRAR_HORAS_KEY) !== "0" ? "checked" : ""}> Mostrar ao lado dos gastos</label>
@@ -767,7 +771,7 @@ function renderAjustes() {
         if (!h) return "Desligado — indique as horas para ativar.";
         const { taxa, receita, base } = taxaHora(cyc(today));
         if (!taxa) return "Ainda não há receitas lançadas para calcular a receita por hora.";
-        return `${U.monthLabel(base)}: ${U.money(receita)} de receita ÷ ${String(h).replace(".", ",")} h = <b>${U.money(taxa)} por hora</b>. Ex.: um gasto de 50 € = ⏱ ${fmtHoras(50 / taxa)} de trabalho.`;
+        return `${U.monthLabel(base)}: ${U.money(receita)} de receita ÷ ${String(h).replace(".", ",")} h = <b>${U.money(taxa)} por hora</b>. Ex.: um gasto de 50 € = ${fmtHoras(50 / taxa)} de trabalho.`;
       })()}</p>
     </section>
 
@@ -801,7 +805,7 @@ function renderAjustes() {
       ${dups.length ? `<p class="hint">Mesma data, descrição e valor (diferença ≤ 0,05 €). Apague o que estiver a mais.</p>
         ${dups.map((g) => `<ul class="list dup">${g.map((i) => `
           <li><div class="grow"><div>${U.esc(U.titulo(i))}</div><small class="muted">${U.fmtDate(i.data)} · ${U.esc(i.categoria)}</small></div>
-          <b>${U.money(i.valor)}</b><button class="icon danger" data-act="del" data-id="${i.id}" title="Apagar">🗑</button></li>`).join("")}</ul>`).join("")}`
+          <b>${U.money(i.valor)}</b><button class="icon danger" data-act="del" data-id="${i.id}" title="Apagar">${ICO_DEL}</button></li>`).join("")}</ul>`).join("")}`
         : empty("Nenhum duplicado encontrado. ✔")}
     </section>
 

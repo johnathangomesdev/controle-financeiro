@@ -1,2 +1,2 @@
 // Versão do app. Para mudar, use: node bump.mjs <nova-versão>
-export const APP_VERSION = "2.17.2";
+export const APP_VERSION = "2.17.3";
