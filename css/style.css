@@ -521,3 +521,8 @@ dialog.quick .q-foot { margin-top: auto; }
 
 .reserva { display: flex; align-items: baseline; gap: .7rem; }
 .reserva strong { font-size: 1.8rem; }
+
+.grupos { margin: .4rem 0 1rem; }
+.grupos summary { cursor: pointer; color: var(--accent); font-size: .9rem; padding: .3rem 0; }
+.grupos .list li span.grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list li select { width: auto; flex: none; min-width: 9.5rem; }

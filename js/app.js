@@ -1,11 +1,11 @@
 import {
   db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
   onAuthStateChanged, entrar, criarConta, recuperarSenha, entrarComGoogle, sair, temSenha, definirSenha
-} from "./firebase.js?v=2.17.0";
-import * as U from "./utils.js?v=2.17.0";
-import { APP_VERSION } from "./version.js?v=2.17.0";
-import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.17.0";
-import { interpretarMensagem, interpretarPergunta } from "./assistente.js?v=2.17.0";
+} from "./firebase.js?v=2.17.1";
+import * as U from "./utils.js?v=2.17.1";
+import { APP_VERSION } from "./version.js?v=2.17.1";
+import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.17.1";
+import { interpretarMensagem, interpretarPergunta } from "./assistente.js?v=2.17.1";
 
 /* ================= ESTADO ================= */
 
@@ -733,7 +733,7 @@ function renderAjustes() {
         ${GRUPOS.map((g) => `<label class="inline-field">${g.nome} %<input id="pct-${g.k}" type="number" min="0" max="100" value="${getRegra().pct[g.k]}" style="max-width:90px"></label>`).join("")}
         <button id="salvarRegra">Guardar regra</button>
       </div>
-      <details class="hint"><summary>Em que grupo entra cada categoria</summary>
+      <details class="grupos"><summary>Em que grupo entra cada categoria</summary>
         <ul class="list">${allCategorias().filter((c) => !RECEITAS.includes(c)).map((c) => `<li><span class="grow">${U.esc(c)}</span>
           <select data-grupo="${U.esc(c)}">${GRUPOS.map((g) => `<option value="${g.k}" ${grupoDe(c, getRegra().mapa) === g.k ? "selected" : ""}>${g.nome}</option>`).join("")}</select></li>`).join("")}</ul>
       </details>
