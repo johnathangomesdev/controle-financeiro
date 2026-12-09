@@ -1,11 +1,11 @@
 import {
   db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
   onAuthStateChanged, entrar, criarConta, recuperarSenha, entrarComGoogle, sair, temSenha, definirSenha
-} from "./firebase.js?v=2.15.0";
-import * as U from "./utils.js?v=2.15.0";
-import { APP_VERSION } from "./version.js?v=2.15.0";
-import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.15.0";
-import { interpretarMensagem, interpretarPergunta } from "./assistente.js?v=2.15.0";
+} from "./firebase.js?v=2.17.0";
+import * as U from "./utils.js?v=2.17.0";
+import { APP_VERSION } from "./version.js?v=2.17.0";
+import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.17.0";
+import { interpretarMensagem, interpretarPergunta } from "./assistente.js?v=2.17.0";
 
 /* ================= ESTADO ================= */
 
@@ -90,6 +90,60 @@ const getContas = () => {
   } catch {}
   return ["Wise", "ActivoBank", "Crypto.com"];
 };
+// Planejamento: orçamento mensal por categoria ({categoria: valor}), vale para cada mês financeiro.
+const ORC_KEY = "cf.orcamentos";
+const getOrc = () => {
+  try {
+    const o = JSON.parse(localStorage.getItem(ORC_KEY));
+    if (o && typeof o === "object" && !Array.isArray(o)) return o;
+  } catch {}
+  return {};
+};
+const setOrc = (o) => localStorage.setItem(ORC_KEY, JSON.stringify(o));
+
+// Reserva: dinheiro guardado fora do orçamento. Dá a folga em meses pela média de despesas dos últimos 3 meses fechados.
+const RESERVA_KEY = "cf.reserva";
+const getReserva = () => Math.max(0, parseFloat(localStorage.getItem(RESERVA_KEY)) || 0);
+function mediaMensal() {
+  const desp = state.items.filter((i) => i.tipo === "despesa" && i.status === "pago" && i.categoria !== "Poupança" && i.ciclo < cyc(today));
+  const meses = [...new Set(desp.map((i) => i.ciclo))].sort().slice(-3);
+  return meses.length ? U.sumBy(desp.filter((i) => meses.includes(i.ciclo)), "valor") / meses.length : 0;
+}
+function reservaHtml() {
+  const r = getReserva(), media = mediaMensal();
+  let msg;
+  if (!r) msg = "Indique quanto tem guardado para ver quanto tempo dura sem entrar dinheiro.";
+  else if (!media) msg = "Ainda não há meses fechados com despesas pagas para calcular a média.";
+  else {
+    const m = r / media, meses = Math.floor(m), dias = Math.round((m - meses) * 30);
+    msg = `Sem nenhuma receita, aguenta <b>${meses ? `${meses} ${meses === 1 ? "mês" : "meses"}` : ""}${meses && dias ? " e " : ""}${dias || !meses ? `${dias} dias` : ""}</b> (${m.toFixed(1).replace(".", ",")} meses).`;
+  }
+  return `<section class="card">
+    <div class="card-head"><h3>Reserva de segurança</h3><button class="ghost" id="editReserva">${r ? "Alterar" : "Definir valor"}</button></div>
+    <div class="reserva"><strong>${U.money(r)}</strong><span class="muted">guardado fora do orçamento</span></div>
+    <p class="hint">${msg}</p>
+    ${r && media ? `<small class="muted">Média de gastos: ${U.money(media)} por mês (últimos 3 meses fechados, sem Poupança).</small>` : ""}
+  </section>`;
+}
+
+// Regra 70-20-10 sobre a receita do mês: 70% essenciais, 20% poupança, 10% lazer e extras (percentagens editáveis).
+const REGRA_KEY = "cf.regra";
+const GRUPOS = [
+  { k: "ess", nome: "Essenciais", cor: "#60a5fa" },
+  { k: "poup", nome: "Poupança", cor: "#34d399", meta: true },
+  { k: "des", nome: "Lazer e extras", cor: "#f472b6" }
+];
+const PCT_PADRAO = { ess: 70, poup: 20, des: 10 };
+const getRegra = () => {
+  try {
+    const r = JSON.parse(localStorage.getItem(REGRA_KEY));
+    if (r && r.pct) return { pct: { ...PCT_PADRAO, ...r.pct }, mapa: r.mapa || {} };
+  } catch {}
+  return { pct: { ...PCT_PADRAO }, mapa: {} };
+};
+const ESSENCIAIS = new Set(["Habitação", "Alimentação", "Utilidades", "Energia", "Água", "Internet", "Transporte", "Seguros", "Saúde", "Serviços & Documentos", "Impostos & Taxas"]);
+const grupoPadrao = (c) => (ESSENCIAIS.has(c) ? "ess" : c === "Poupança" ? "poup" : "des");
+const grupoDe = (c, mapa) => mapa[c] || grupoPadrao(c);
 const allContas = () => [...new Set([...getContas(), ...state.items.flatMap((i) => [i.conta, i.contaDestino]).filter(Boolean)])];
 const allCategorias = () => [...new Set([...U.CATEGORIAS, ...state.items.map((i) => i.categoria)])].filter((c) => c !== "Transferência").sort((a, b) => a.localeCompare(b, "pt"));
 
@@ -354,6 +408,8 @@ function renderDashboard() {
       ${kpi("Resultado do mês", resultado, resultado >= 0 ? "pos" : "neg", (resultado >= 0 ? "folga do mês" : "mês no vermelho") + emHoras(Math.abs(resultado), ym))}
       ${kpi("Saldo acumulado", acumulado, acumulado >= 0 ? "" : "neg", `no fim de ${U.monthLabel(ym)} · real hoje ${U.money(real)}`, "t-blue")}
     </section>
+    ${orcamentosHtml(porCat, rec)}
+    ${reservaHtml()}
 
     <section class="grid-2">
       <div class="card">
@@ -399,6 +455,15 @@ function renderDashboard() {
           <div class="val"><b>${U.money(i.valor)}</b>${emHoras(i.valor, ym)}</div></li>`).join("")}</ul>` : empty("Sem despesas neste mês.")}
       </div>
     </section>`;
+
+  $("#editReserva").onclick = () => {
+    const v = prompt("Quanto tem guardado fora do orçamento (€)?", getReserva() || "");
+    if (v === null) return;
+    const n = parseFloat(v.replace(/\s/g, "").replace(",", "."));
+    if (!(n >= 0)) return toast("Valor inválido", true);
+    localStorage.setItem(RESERVA_KEY, String(Math.round(n * 100) / 100));
+    render();
+  };
 
   if (cats.length) {
     charts.cat = new Chart($("#cCat"), {
@@ -447,6 +512,36 @@ function renderDashboard() {
       }
     }
   });
+}
+
+// Anel de progresso: gasto × limite. `meta` = poupança (encher é bom); senão passar do limite é estourar.
+function anelHtml({ nome, cor, gasto, lim, meta }) {
+  const resta = lim - gasto, p = lim > 0 ? gasto / lim : 0;
+  let cls = "", msg;
+  if (lim <= 0) msg = "Sem receita neste mês";
+  else if (meta) { cls = resta <= 0 ? "ok" : ""; msg = resta <= 0 ? "Meta atingida 🎉" : `Faltam ${U.money(resta)}`; }
+  else { cls = resta < 0 ? "estourou" : p >= 0.8 ? "quase" : ""; msg = resta < 0 ? `Estourou ${U.money(-resta)}` : `Ainda pode gastar ${U.money(resta)}`; }
+  const C = 2 * Math.PI * 42;
+  return `<div class="orc-item ${cls}" style="--c:${cor}">
+    <div class="anel"><svg viewBox="0 0 100 100"><circle class="trilho" cx="50" cy="50" r="42"/>
+      <circle class="arco" cx="50" cy="50" r="42" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - Math.min(1, p))).toFixed(1)}" transform="rotate(-90 50 50)"/></svg>
+      <b>${Math.round(p * 100)}%</b></div>
+    <div class="orc-info"><strong>${U.esc(nome)}</strong><span>${U.money(gasto)} / ${U.money(lim)}</span><small class="${cls === "estourou" ? "neg" : "muted"}">${msg}</small></div>
+  </div>`;
+}
+
+// Orçamentos do mês: regra 70-20-10 sobre a receita (pago + previsto) + limites por categoria definidos à mão.
+function orcamentosHtml(porCat, receita) {
+  const { pct, mapa } = getRegra();
+  const gasto = { ess: 0, poup: 0, des: 0 };
+  porCat.forEach((v, c) => (gasto[grupoDe(c, mapa)] += v));
+  const grupos = GRUPOS.map((g) => anelHtml({ nome: `${g.nome} · ${pct[g.k]}%`, cor: g.cor, gasto: gasto[g.k], lim: (receita * pct[g.k]) / 100, meta: g.meta }));
+  const cats = Object.entries(getOrc()).map(([c, lim]) => anelHtml({ nome: c, cor: corCat(c, 0), gasto: porCat.get(c) || 0, lim }));
+  return `<section class="card">
+    <div class="card-head"><h3>Planejamento</h3><span class="muted">regra ${pct.ess}-${pct.poup}-${pct.des} sobre ${U.money(receita)} de receita</span></div>
+    <div class="orc-grid">${grupos.join("")}</div>
+    ${cats.length ? `<h4 class="sub">Limites por categoria</h4><div class="orc-grid">${cats.join("")}</div>` : ""}
+  </section>`;
 }
 
 // tom: cor do cartão (t-pos verde, t-neg vermelho, t-blue azul); por omissão segue a classe do valor.
@@ -632,6 +727,28 @@ function renderAjustes() {
     </section>
 
     <section class="card">
+      <div class="card-head"><h3>Planejamento (orçamentos)</h3></div>
+      <p class="hint">Por padrão o Resumo divide a receita do mês pela regra <b>70-20-10</b>: essenciais, poupança e lazer/extras. Cada despesa desconta do grupo da sua categoria. Para contar como poupança, lance a despesa na categoria <b>Poupança</b>.</p>
+      <div class="row regra-row">
+        ${GRUPOS.map((g) => `<label class="inline-field">${g.nome} %<input id="pct-${g.k}" type="number" min="0" max="100" value="${getRegra().pct[g.k]}" style="max-width:90px"></label>`).join("")}
+        <button id="salvarRegra">Guardar regra</button>
+      </div>
+      <details class="hint"><summary>Em que grupo entra cada categoria</summary>
+        <ul class="list">${allCategorias().filter((c) => !RECEITAS.includes(c)).map((c) => `<li><span class="grow">${U.esc(c)}</span>
+          <select data-grupo="${U.esc(c)}">${GRUPOS.map((g) => `<option value="${g.k}" ${grupoDe(c, getRegra().mapa) === g.k ? "selected" : ""}>${g.nome}</option>`).join("")}</select></li>`).join("")}</ul>
+      </details>
+      <h4 class="sub">Limite por categoria (opcional)</h4>
+      <p class="hint">Além da regra, pode fixar um limite mensal numa categoria.</p>
+      ${Object.keys(getOrc()).length ? `<ul class="list">${Object.entries(getOrc()).map(([c, v]) => `
+        <li><span class="grow">${U.esc(c)}</span><b>${U.money(v)}</b><button class="icon danger" data-orc-del="${U.esc(c)}" title="Remover">🗑</button></li>`).join("")}</ul>` : ""}
+      <div class="row">
+        <select id="orcCat">${allCategorias().map((c) => `<option>${U.esc(c)}</option>`).join("")}</select>
+        <input id="orcVal" type="text" inputmode="decimal" placeholder="Limite mensal, ex.: 300" style="max-width:180px">
+        <button id="salvarOrc">Guardar</button>
+      </div>
+    </section>
+
+    <section class="card">
       <div class="card-head"><h3>Gastos em horas de trabalho</h3></div>
       <p class="hint">Indique quantas horas trabalha por mês. O app divide a receita do mês financeiro por essas horas e mostra, ao lado de cada gasto, quantas horas de trabalho ele custa (⏱).</p>
       <div class="row horas-row">
@@ -720,6 +837,29 @@ function renderAjustes() {
     localStorage.setItem(ABRIR_ASSIST_KEY, e.target.checked ? "1" : "0");
     toast(e.target.checked ? "O app vai abrir no assistente" : "O app vai abrir no Resumo");
   };
+
+  $("#salvarRegra").onclick = () => {
+    const pct = Object.fromEntries(GRUPOS.map((g) => [g.k, parseFloat($(`#pct-${g.k}`).value) || 0]));
+    if (pct.ess + pct.poup + pct.des !== 100) return toast("As três percentagens têm de somar 100", true);
+    const mapa = {};
+    view.querySelectorAll("[data-grupo]").forEach((s) => { if (s.value !== grupoPadrao(s.dataset.grupo)) mapa[s.dataset.grupo] = s.value; });
+    localStorage.setItem(REGRA_KEY, JSON.stringify({ pct, mapa }));
+    render();
+    toast("Regra guardada");
+  };
+  $("#salvarOrc").onclick = () => {
+    const n = parseFloat($("#orcVal").value.replace(/\s/g, "").replace(",", "."));
+    if (!(n > 0)) return toast("Indique um valor maior que zero", true);
+    setOrc({ ...getOrc(), [$("#orcCat").value]: Math.round(n * 100) / 100 });
+    render();
+    toast("Orçamento guardado");
+  };
+  view.querySelectorAll("[data-orc-del]").forEach((b) => (b.onclick = () => {
+    const o = getOrc();
+    delete o[b.dataset.orcDel];
+    setOrc(o);
+    render();
+  }));
 
   $("#salvarHoras").onclick = () => {
     const v = $("#horasMes").value.trim().replace(",", ".");

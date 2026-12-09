@@ -80,7 +80,7 @@ export const CATEGORIAS = [
   "Salário", "Benefícios", "Vale-Refeição", "Outras receitas",
   "Habitação", "Alimentação", "Refeições fora", "Utilidades", "Transporte", "Seguros", "Saúde",
   "Casa", "Eletrodomésticos", "Presentes", "Compras", "Compras parceladas", "Assinaturas & Jogos",
-  "Brasil / Internacional", "Serviços & Documentos", "Impostos & Taxas", "Lazer", "Outros"
+  "Brasil / Internacional", "Serviços & Documentos", "Impostos & Taxas", "Lazer", "Poupança", "Outros"
 ];
 
 const REGRAS = [

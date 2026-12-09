@@ -50,6 +50,7 @@ export const CAT_INFO = {
   "Impostos & Taxas": { icon: I.percent, cor: "#f59e0b" },
   "Compras parceladas": { icon: I.cartao, cor: "#93c5fd" },
   "Cartão": { icon: I.cartao, cor: "#93c5fd" },
+  "Poupança": { icon: I.escudo, cor: "#34d399" },
   "Outros": { icon: I.pontos, cor: "#94a3b8" },
   // Receitas
   "Salário": { icon: I.pasta, cor: "#34d399" },
