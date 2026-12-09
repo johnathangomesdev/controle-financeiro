@@ -17,4 +17,4 @@ Tudo guardado em `localStorage` (só neste aparelho/navegador, não sincroniza p
 - **Anéis** (`anelHtml`, SVG, sem Chart.js): cor do grupo; amarelo a partir de 80%, vermelho ao estourar (mostra "Estourou X €"), senão "Ainda pode gastar X €".
 - **Reserva de segurança** (`cf.reserva`, número em €; `reservaHtml`, `mediaMensal`): valor guardado fora do orçamento, definido por `prompt()` no botão do cartão. Folga em meses = reserva ÷ média mensal das despesas pagas dos últimos 3 meses financeiros fechados (`ciclo < ciclo atual`), excluindo a categoria `Poupança`.
 - Ideias pendentes: sincronizar planejamento/reserva pelo Firestore (precisa de coleção nova + regras); contar transferências para conta de poupança.
-- (2026-12-09) Horas de trabalho (`ffmtHoras`): acima de 8 h mostra dias de 8 h (16 h → 2d, 20 h → 2d 4h).
+- (2026-12-09) Horas de trabalho (`fmtHoras`): acima de 8 h mostra dias de 8 h (16 h → 2d, 20 h → 2d 4h).
