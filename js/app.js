@@ -1,11 +1,11 @@
 import {
   db, auth, COL, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, writeBatch,
   onAuthStateChanged, entrar, criarConta, recuperarSenha, entrarComGoogle, sair, temSenha, definirSenha
-} from "./firebase.js?v=2.17.1";
-import * as U from "./utils.js?v=2.17.1";
-import { APP_VERSION } from "./version.js?v=2.17.1";
-import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.17.1";
-import { interpretarMensagem, interpretarPergunta } from "./assistente.js?v=2.17.1";
+} from "./firebase.js?v=2.17.2";
+import * as U from "./utils.js?v=2.17.2";
+import { APP_VERSION } from "./version.js?v=2.17.2";
+import { catIcon, catInfo, CAT_INFO, RECEITAS } from "./categorias.js?v=2.17.2";
+import { interpretarMensagem, interpretarPergunta } from "./assistente.js?v=2.17.2";
 
 /* ================= ESTADO ================= */
 
@@ -52,11 +52,17 @@ function taxaHora(ym) {
   taxaCache.set(ym, t);
   return t;
 }
-const fmtHoras = (h) => {
-  const min = Math.round(h * 60);
+const fmtHM = (min) => {
   if (min < 60) return `${min} min`;
   const hh = Math.floor(min / 60), mm = min % 60;
-  return hh >= 100 || !mm ? `${hh} h` : `${hh}h${String(mm).padStart(2, "0")}`;
+  return !mm ? `${hh} h` : `${hh}h${String(mm).padStart(2, "0")}`;
+};
+// Acima de 8 h passa a dias de trabalho (8 h = 1 d): 16 h → "2d", 20 h → "2d 4h".
+const fmtHoras = (h) => {
+  const min = Math.round(h * 60);
+  if (min <= 480) return fmtHM(min);
+  const d = Math.floor(min / 480), r = min % 480;
+  return r ? `${d}d ${fmtHM(r)}` : `${d}d`;
 };
 // Etiqueta "⏱ 2h15" para pôr ao lado de um gasto (vazia se a opção estiver desligada).
 function emHoras(valor, ym) {
